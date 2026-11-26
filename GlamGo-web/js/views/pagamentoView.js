@@ -33,23 +33,48 @@ window.renderPagamentoView = function() {
 };
 
 // =========================================================================
-// 1. VISÃO DO CLIENTE: CARTÃO DE CRÉDITO
+// 1. VISÃO DO CLIENTE: CARTÃO DE CRÉDITO E CARTÃO DE DÉBITO (RF12) + SALDO
 // =========================================================================
 function renderPagamentoCliente(dados, user) {
-  const numMascarado = dados.numero_mascarado || '•••• •••• •••• 4242';
-  const titular = dados.titular || (user.nome_completo ? user.nome_completo.toUpperCase() : 'ISABELA SANTOS');
-  const validade = dados.validade || '08/29';
-  const bandeira = dados.bandeira || 'Mastercard';
+  const tipoCartao = window._pagamentoClienteTipo || (dados.tipo === 'cartao_debito' ? 'cartao_debito' : 'cartao_credito');
+  const dadosAtuais = tipoCartao === 'cartao_debito'
+    ? (dados.debito || (dados.tipo === 'cartao_debito' ? dados : {}))
+    : (dados.credito || (dados.tipo !== 'cartao_debito' ? dados : {}));
+
+  const numMascarado = dadosAtuais.numero_mascarado || (tipoCartao === 'cartao_debito' ? '•••• •••• •••• 8812' : '•••• •••• •••• 4242');
+  const titular = dadosAtuais.titular || (user.nome_completo ? user.nome_completo.toUpperCase() : 'ISABELA SANTOS');
+  const validade = dadosAtuais.validade || '08/29';
+  const bandeira = dadosAtuais.bandeira || 'Mastercard';
+  const saldoCliente = parseFloat(user.saldo || (window.appState.getState().rolesData?.cliente?.saldo) || 0);
 
   return `
+    <!-- Saldo em Carteira / Cashback (RF04 & RF05) -->
+    <div style="background: linear-gradient(135deg, #0D9488 0%, #10B981 100%); color: white; padding: 14px 16px; border-radius: var(--radius-md); margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <div style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.9;">Saldo em Carteira / Cashback</div>
+        <div style="font-size: 1.4rem; font-weight: 800;">R$ ${saldoCliente.toFixed(2)}</div>
+      </div>
+      <span class="badge" style="background: rgba(255,255,255,0.2); color: white;">Disponível no Checkout</span>
+    </div>
+
+    <!-- Seletor Cartão de Crédito vs Cartão de Débito Virtual/Online (RF12) -->
+    <div style="display: flex; background: var(--bg-subtle); padding: 4px; border-radius: var(--radius-sm); margin-bottom: 16px; border: 1px solid var(--border-light);">
+      <button type="button" class="btn btn-sm" style="flex: 1; border-radius: var(--radius-xs); ${tipoCartao === 'cartao_credito' ? 'background: var(--primary-teal); color: white; font-weight: 700;' : 'background: transparent; color: var(--text-secondary);'}" onclick="window.setClientePagamentoTab('cartao_credito')">
+        💳 Cartão de Crédito
+      </button>
+      <button type="button" class="btn btn-sm" style="flex: 1; border-radius: var(--radius-xs); ${tipoCartao === 'cartao_debito' ? 'background: var(--primary-teal); color: white; font-weight: 700;' : 'background: transparent; color: var(--text-secondary);'}" onclick="window.setClientePagamentoTab('cartao_debito')">
+        🏧 Cartão de Débito
+      </button>
+    </div>
+
     <!-- Cartão Visual Estilizado -->
     <div style="margin-bottom: 22px;">
       <div style="
-        background: linear-gradient(135deg, #18181B 0%, #09090B 100%);
+        background: ${tipoCartao === 'cartao_debito' ? 'linear-gradient(135deg, #0F766E 0%, #134E4A 100%)' : 'linear-gradient(135deg, #18181B 0%, #09090B 100%)'};
         color: white;
         padding: 22px;
         border-radius: 18px;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.3);
         border: 1px solid rgba(255, 255, 255, 0.12);
         position: relative;
         overflow: hidden;
@@ -57,7 +82,9 @@ function renderPagamentoCliente(dados, user) {
         <div style="position: absolute; right: -20px; top: -20px; width: 120px; height: 120px; background: rgba(255,255,255,0.04); border-radius: 50%;"></div>
         
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-          <span style="font-weight: 800; letter-spacing: 1px; font-size: 0.95rem; color: #FFFFFF;">GlamGo Pay</span>
+          <span style="font-weight: 800; letter-spacing: 1px; font-size: 0.95rem; color: #FFFFFF;">
+            GlamGo Pay • ${tipoCartao === 'cartao_debito' ? 'DÉBITO' : 'CRÉDITO'}
+          </span>
           <span style="font-size: 0.8rem; font-weight: 700; background: rgba(255,255,255,0.15); padding: 4px 10px; border-radius: 20px;">
             ${bandeira}
           </span>
@@ -85,12 +112,16 @@ function renderPagamentoCliente(dados, user) {
       </div>
     </div>
 
-    <!-- Formulário de Cadastro do Cartão -->
+    <!-- Formulário de Cadastro do Cartão (Crédito ou Débito Virtual/Online) -->
     <div class="surface-card" style="padding: 18px; margin-bottom: 20px;">
-      <h3 class="font-extrabold text-sm text-primary" style="margin-bottom: 4px;">Salvar Cartão de Crédito</h3>
-      <p class="text-xs text-muted" style="margin-bottom: 16px;">Utilizado para o pagamento rápido de atendimentos estéticos sob demanda.</p>
+      <h3 class="font-extrabold text-sm text-primary" style="margin-bottom: 4px;">
+        Salvar ${tipoCartao === 'cartao_debito' ? 'Cartão de Débito Virtual / Online' : 'Cartão de Crédito'}
+      </h3>
+      <p class="text-xs text-muted" style="margin-bottom: 16px;">
+        Utilizado no pagamento pós-atendimento (além de PIX, Apple Pay / Google Pay e Saldo em carteira).
+      </p>
 
-      <form id="form-cartao-cliente" onsubmit="event.preventDefault(); window.salvarCartaoClienteAction();">
+      <form id="form-cartao-cliente" onsubmit="event.preventDefault(); window.salvarCartaoClienteAction('${tipoCartao}');">
         <div class="form-group">
           <label class="form-label">Número do Cartão</label>
           <input type="text" id="input-cartao-numero" placeholder="0000 0000 0000 0000" maxlength="19" oninput="window.maskCartao(this)" required />
@@ -124,7 +155,7 @@ function renderPagamentoCliente(dados, user) {
 
         <button type="submit" class="btn btn-primary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-          Salvar Cartão de Crédito
+          Salvar ${tipoCartao === 'cartao_debito' ? 'Cartão de Débito' : 'Cartão de Crédito'}
         </button>
       </form>
     </div>
@@ -133,7 +164,7 @@ function renderPagamentoCliente(dados, user) {
     <div style="display: flex; align-items: center; gap: 10px; background: var(--bg-subtle); padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-light);">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary-teal)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
       <p class="text-xs text-secondary" style="margin: 0; line-height: 1.4;">
-        <strong>Ambiente 100% Criptografado:</strong> Seus dados de cartão são protegidos com tokenização PCI-DSS. Cobranças ocorrem somente após a finalização do atendimento.
+        <strong>Ambiente 100% Criptografado:</strong> Seus cartões de crédito e débito são protegidos com tokenização PCI-DSS.
       </p>
     </div>
   `;
@@ -347,6 +378,11 @@ function renderPagamentoAdmin() {
 // =========================================================================
 // HANDLERS E MÁSCARAS
 // =========================================================================
+window.setClientePagamentoTab = function(tipo) {
+  window._pagamentoClienteTipo = tipo;
+  window.router.renderCurrentRoute();
+};
+
 window.setFreelancerPagamentoTab = function(tab) {
   window._pagamentoFreeTab = tab;
   window.router.renderCurrentRoute();
@@ -385,7 +421,7 @@ window.maskValidade = function(el) {
   }
 };
 
-window.salvarCartaoClienteAction = async function() {
+window.salvarCartaoClienteAction = async function(tipoCartao = 'cartao_credito') {
   const num = document.getElementById('input-cartao-numero').value;
   const nome = document.getElementById('input-cartao-nome').value;
   const validade = document.getElementById('input-cartao-validade').value;
@@ -397,16 +433,18 @@ window.salvarCartaoClienteAction = async function() {
   }
 
   const numMascarado = '•••• •••• •••• ' + num.replace(/\s/g, '').slice(-4);
-
-  await window.appState.salvarFormaPagamento('cliente', {
-    tipo: 'cartao_credito',
+  const cardPayload = {
+    tipo: tipoCartao,
     numero_mascarado: numMascarado,
     titular: nome.toUpperCase(),
     validade: validade,
     bandeira: bandeira
-  });
+  };
 
-  UI.showToast('Cartão de crédito salvo com sucesso!', 'success');
+  const extraKey = tipoCartao === 'cartao_debito' ? { debito: cardPayload } : { credito: cardPayload };
+  await window.appState.salvarFormaPagamento('cliente', { ...cardPayload, ...extraKey });
+
+  UI.showToast(tipoCartao === 'cartao_debito' ? 'Cartão de débito salvo com sucesso!' : 'Cartão de crédito salvo com sucesso!', 'success');
   window.router.renderCurrentRoute();
 };
 

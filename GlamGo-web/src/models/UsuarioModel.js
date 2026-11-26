@@ -83,7 +83,7 @@ class UsuarioModel {
   }
 
   static findAll({ tipo_perfil, busca, is_online } = {}) {
-    let sql = 'SELECT id_usuario, nome_completo, email, tipo_perfil, avatar, especialidade, avaliacao, preco_estimado, modalidade, latitude, longitude, is_online, saldo, ganhos_hoje, receita_passiva_mes, created_at FROM usuario WHERE 1=1';
+    let sql = 'SELECT id_usuario, nome_completo, email, telefone, cpf, cnpj, tipo_perfil, avatar, especialidade, avaliacao, preco_estimado, modalidade, latitude, longitude, is_online, saldo, ganhos_hoje, receita_passiva_mes, created_at FROM usuario WHERE 1=1';
     const params = [];
 
     if (tipo_perfil) {
@@ -117,13 +117,15 @@ class UsuarioModel {
   }
 
   /**
-   * Atualização de dados cadastrais do perfil (sem CPF/CNPJ - imutáveis)
+   * Atualização de dados cadastrais do perfil (RNF01, RNF02)
+   * Suporta telefone editável em todos os perfis; mantém CPF/CNPJ imutáveis.
    */
-  static updateProfile(id, { nome_completo, email, especialidade, preco_estimado, modalidade }) {
+  static updateProfile(id, { nome_completo, email, telefone, especialidade, preco_estimado, modalidade }) {
     db.run(
       `UPDATE usuario SET
         nome_completo = COALESCE(?, nome_completo),
         email = COALESCE(?, email),
+        telefone = COALESCE(?, telefone),
         especialidade = COALESCE(?, especialidade),
         preco_estimado = COALESCE(?, preco_estimado),
         modalidade = COALESCE(?, modalidade)
@@ -131,8 +133,9 @@ class UsuarioModel {
       [
         nome_completo || null,
         email ? email.toLowerCase().trim() : null,
+        telefone !== undefined && telefone !== null ? telefone.trim() : null,
         especialidade || null,
-        preco_estimado !== undefined ? parseFloat(preco_estimado) : null,
+        preco_estimado !== undefined && preco_estimado !== null ? parseFloat(preco_estimado) : null,
         modalidade || null,
         id
       ]

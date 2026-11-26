@@ -196,35 +196,119 @@ window.UI = {
     `);
   },
 
-  openReservaEspacoModal(idEspaco) {
-    const espaco = window.appState.getState().espacos.find(e => e.id_espaco === idEspaco);
+  openReservaEspacoModal(idEspaco, idSalaoParam = null) {
+    const state = window.appState.getState();
+    const espaco = (state.espacos || []).find(e => e.id_espaco == idEspaco) || (state.espacos && state.espacos[0]);
     if (!espaco) return;
 
+    const salaoId = idSalaoParam || espaco.id_salao;
+    const saloes = window.getSaloesList ? window.getSaloesList() : [];
+    const salaoObj = saloes.find(s => s.id_usuario == salaoId);
+    const nomeSalao = (salaoObj && salaoObj.nome_completo) || espaco.nome_salao || 'Salão Parceiro';
+
+    // RF01 & RF02: Reunir espaços e serviços cobrados por hora deste Salão Parceiro
+    const servicosSalao = (window.appState.getServicosByUsuario ? window.appState.getServicosByUsuario(salaoId) : [])
+      .map(s => ({
+        id: `srv_${s.id_servico}`,
+        id_espaco: espaco.id_espaco,
+        nome: s.nome,
+        preco_hora: parseFloat(s.preco || 25)
+      }));
+
+    const espacosSalao = (state.espacos || [])
+      .filter(e => e.id_salao == salaoId)
+      .map(e => ({
+        id: `esp_${e.id_espaco}`,
+        id_espaco: e.id_espaco,
+        nome: e.tipo_espaco,
+        preco_hora: parseFloat(e.preco_hora || 25)
+      }));
+
+    // Combinar sem duplicar nomes
+    const opcoesServico = [];
+    const vistos = new Set();
+    [...espacosSalao, ...servicosSalao].forEach(opt => {
+      const k = opt.nome.toLowerCase().trim();
+      if (!vistos.has(k)) {
+        vistos.add(k);
+        opcoesServico.push(opt);
+      }
+    });
+
+    if (opcoesServico.length === 0) {
+      opcoesServico.push({
+        id: `esp_${espaco.id_espaco}`,
+        id_espaco: espaco.id_espaco,
+        nome: espaco.tipo_espaco,
+        preco_hora: parseFloat(espaco.preco_hora || 25)
+      });
+    }
+
+    const selecionadoInicial = opcoesServico.find(o => o.id === `esp_${espaco.id_espaco}`) || opcoesServico[0];
+    window._reservaEspacoOptions = opcoesServico;
+
     this.openModal(`
-      <h3 class="modal-title">Reservar Infraestrutura no Salão</h3>
-      <p class="modal-description">Reserva expressa para realização de atendimento emergencial.</p>
+      <h3 class="modal-title">Reservar no Salão Parceiro</h3>
+      <p class="modal-description">RF01 & RF02 • Selecione qual serviço/espaço do salão deseja e por quanto tempo (cobrança por hora).</p>
 
-      <div style="background: var(--bg-subtle); padding: 14px; border-radius: var(--radius-sm); margin-bottom: 16px;">
-        <div class="flex justify-between" style="margin-bottom: 6px;">
-          <span class="text-sm text-secondary">Salão Parceiro:</span>
-          <strong class="text-sm">${espaco.nome_salao}</strong>
-        </div>
-        <div class="flex justify-between" style="margin-bottom: 6px;">
-          <span class="text-sm text-secondary">Espaço:</span>
-          <strong class="text-sm text-teal">${espaco.tipo_espaco}</strong>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-sm text-secondary">Custo por Hora:</span>
-          <strong class="text-sm text-emerald">R$ ${espaco.preco_hora.toFixed(2)}/h</strong>
+      <div style="background: var(--bg-subtle); padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 14px;">
+        <div class="flex justify-between items-center">
+          <span class="text-xs text-secondary">Salão Parceiro:</span>
+          <strong class="text-sm text-primary">🏢 ${nomeSalao}</strong>
         </div>
       </div>
 
-      <div class="badge badge-amber" style="width: 100%; justify-content: center; padding: 10px; margin-bottom: 20px; font-size: 0.8rem;">
-        ⏱ Regra do Sistema: Você terá 30 minutos de tolerância para chegar ao salão.
+      <!-- RF01: Seleção do Serviço/Espaço do Salão Parceiro -->
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label class="form-label">1. Qual serviço / espaço do Salão você deseja?</label>
+        <select id="reserva-servico-select" onchange="window.atualizarCalculoReservaSalao()"
+          style="width: 100%; padding: 11px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.88rem; font-weight: 600;">
+          ${opcoesServico.map(opt => `
+            <option value="${opt.id}" ${opt.id === selecionadoInicial.id ? 'selected' : ''}>
+              ${opt.nome} — R$ ${opt.preco_hora.toFixed(2)}/hora
+            </option>
+          `).join('')}
+        </select>
       </div>
 
-      <button class="btn btn-primary" onclick="window.appState.toggleEspacoStatus(${espaco.id_espaco}); UI.closeModal(); UI.showToast('Espaço reservado! Cronômetro de 30 minutos ativado.', 'success');">
-        Confirmar Reserva do Espaço
+      <!-- RF01 & RF02: Seleção de Duração em Horas -->
+      <div class="form-group" style="margin-bottom: 14px;">
+        <label class="form-label">2. Por quanto tempo deseja utilizar? (Cobrança por Hora)</label>
+        <select id="reserva-duracao-select" onchange="window.atualizarCalculoReservaSalao()"
+          style="width: 100%; padding: 11px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.88rem; font-weight: 600;">
+          <option value="1" selected>1 hora</option>
+          <option value="1.5">1 hora e 30 minutos (1,5h)</option>
+          <option value="2">2 horas</option>
+          <option value="2.5">2 horas e 30 minutos (2,5h)</option>
+          <option value="3">3 horas</option>
+          <option value="4">4 horas</option>
+          <option value="5">5 horas</option>
+          <option value="6">6 horas</option>
+        </select>
+      </div>
+
+      <!-- Resumo Financeiro Dinâmico -->
+      <div style="background: linear-gradient(135deg, rgba(13,148,136,0.08), rgba(16,185,129,0.08)); border: 1.5px solid var(--primary-teal); padding: 14px; border-radius: var(--radius-sm); margin-bottom: 14px;">
+        <div class="flex justify-between" style="margin-bottom: 4px; font-size: 0.8rem;">
+          <span class="text-secondary">Tarifa por Hora:</span>
+          <strong id="reserva-preco-hora-txt">R$ ${selecionadoInicial.preco_hora.toFixed(2)}/h</strong>
+        </div>
+        <div class="flex justify-between" style="margin-bottom: 6px; font-size: 0.8rem;">
+          <span class="text-secondary">Tempo Selecionado:</span>
+          <strong id="reserva-tempo-txt">1 hora</strong>
+        </div>
+        <div class="flex justify-between items-center" style="border-top: 1px dashed var(--border-subtle); padding-top: 8px;">
+          <span class="font-bold text-sm text-primary">Total Estimado da Locação:</span>
+          <strong id="reserva-total-txt" class="text-emerald" style="font-size: 1.15rem;">R$ ${selecionadoInicial.preco_hora.toFixed(2)}</strong>
+        </div>
+      </div>
+
+      <div class="badge badge-amber" style="width: 100%; justify-content: center; padding: 8px; margin-bottom: 16px; font-size: 0.76rem;">
+        ⏱ Regra: Você terá 30 minutos de tolerância para comparecer ao salão.
+      </div>
+
+      <button class="btn btn-primary" onclick="window.confirmarReservaSalaoPersonalizada(${espaco.id_espaco})">
+        ✓ Confirmar Reserva por Hora
       </button>
       <button class="btn btn-ghost" style="margin-top: 8px;" onclick="UI.closeModal()">Cancelar</button>
     `);
@@ -924,6 +1008,50 @@ window.executarRecusarSolicitacao = async function(idAtendimento) {
       window.UI.showToast('Não foi possível recusar o atendimento.', 'alert');
     }
   }
+};
+
+window.atualizarCalculoReservaSalao = function() {
+  const selSrv = document.getElementById('reserva-servico-select');
+  const selDur = document.getElementById('reserva-duracao-select');
+  if (!selSrv || !selDur) return;
+
+  const opts = window._reservaEspacoOptions || [];
+  const escolhido = opts.find(o => o.id === selSrv.value) || opts[0];
+  if (!escolhido) return;
+
+  const horas = parseFloat(selDur.value) || 1;
+  const total = Math.round(escolhido.preco_hora * horas * 100) / 100;
+
+  const pTxt = document.getElementById('reserva-preco-hora-txt');
+  const tTxt = document.getElementById('reserva-tempo-txt');
+  const totTxt = document.getElementById('reserva-total-txt');
+
+  if (pTxt) pTxt.textContent = `R$ ${escolhido.preco_hora.toFixed(2)}/h`;
+  if (tTxt) tTxt.textContent = horas === 1 ? '1 hora' : `${horas} horas`;
+  if (totTxt) totTxt.textContent = `R$ ${total.toFixed(2)}`;
+};
+
+window.confirmarReservaSalaoPersonalizada = async function(fallbackEspacoId) {
+  const selSrv = document.getElementById('reserva-servico-select');
+  const selDur = document.getElementById('reserva-duracao-select');
+  const opts = window._reservaEspacoOptions || [];
+  const escolhido = opts.find(o => o.id === (selSrv && selSrv.value)) || opts[0];
+  const horas = parseFloat((selDur && selDur.value) || 1);
+
+  const idEspacoAlvo = (escolhido && escolhido.id_espaco) || fallbackEspacoId;
+  const nomeServico = (escolhido && escolhido.nome) || 'Espaço no Salão';
+  const precoHora = (escolhido && escolhido.preco_hora) || 25;
+  const total = Math.round(precoHora * horas * 100) / 100;
+
+  await window.appState.toggleEspacoStatus(idEspacoAlvo, {
+    duracao_horas: horas,
+    servico_selecionado: nomeServico,
+    preco_hora_override: precoHora
+  });
+
+  UI.closeModal();
+  UI.showToast(`Reservado: ${nomeServico} por ${horas}h (R$ ${total.toFixed(2)})! Timer de 30min ativado.`, 'success');
+  if (window.router) window.router.renderCurrentRoute();
 };
 
 window.aceitarSolicitacaoAtendimento = async function(idAtendimento) {

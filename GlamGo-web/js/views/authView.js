@@ -190,11 +190,12 @@ window.selectRegisterRole = function(role, el) {
     nameInput.placeholder = role === 'salao' ? 'Ex: Studio Elegance' : 'Ex: Maria Silva';
   }
 
-  // Toggle Telefone / CPF / CNPJ com display flex para manter layout padronizado de coluna
+  // RNF01: Telefone disponível em TODOS os perfis (para troca de e-mail via WhatsApp/SMS);
+  // CPF apenas para Freelancer e CNPJ apenas para Salão Parceiro (Cliente não cadastra CPF)
   const groupTelefone = document.getElementById('group-telefone');
   const groupCPF = document.getElementById('group-cpf');
   const groupCNPJ = document.getElementById('group-cnpj');
-  if (groupTelefone) groupTelefone.style.display = role === 'cliente' ? 'flex' : 'none';
+  if (groupTelefone) groupTelefone.style.display = 'flex';
   if (groupCPF) groupCPF.style.display = role === 'freelancer' ? 'flex' : 'none';
   if (groupCNPJ) groupCNPJ.style.display = role === 'salao' ? 'flex' : 'none';
 };
@@ -286,7 +287,7 @@ window.handleRegisterSubmit = async function() {
         email: email,
         senha: password,
         tipo_perfil: formattedRole,
-        telefone: role === 'cliente' ? phone : undefined,
+        telefone: phone || undefined,
         cpf: role === 'freelancer' ? cpf : undefined,
         cnpj: role === 'salao' ? cnpj : undefined
       });

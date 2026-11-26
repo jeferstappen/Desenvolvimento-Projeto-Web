@@ -105,9 +105,8 @@ window.renderFreelancerHomeView = function() {
                     <div style="flex: 1;">
                       <h4 class="font-extrabold text-sm text-primary" style="margin: 0; line-height: 1.2;">${clienteNome}</h4>
                       <div class="flex items-center gap-2" style="margin-top: 2px;">
-                        <span class="text-xs text-muted">⭐ ${rating}</span>
-                        <span class="text-xs text-muted">•</span>
-                        <span class="text-xs text-secondary font-medium">📍 ${km} km de você</span>
+                        <span class="badge badge-emerald" style="font-size: 0.68rem; padding: 2px 6px;" title="Nota média da Cliente (RF17)">⭐ Nota Cliente: ${rating}</span>
+                        <span class="text-xs text-secondary font-medium">📍 ${km} km</span>
                       </div>
                     </div>
                   </div>
@@ -177,9 +176,9 @@ window.renderFreelancerHomeView = function() {
             </div>
           </div>
 
-          <button class="btn btn-emerald" onclick="window.finalizarAtendimentoAction()">
+          <button class="btn btn-emerald" onclick="window.finalizarAtendimentoAction(${atendimentoAtual.id_atendimento})">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            Finalizar Atendimento
+            Finalizar Atendimento (+ Adicionais)
           </button>
         </div>
       ` : (solicitacoesPendentes.length === 0 ? `
@@ -303,10 +302,14 @@ window.renderFreelancerHomeView = function() {
                   </div>
 
                   <div class="client-history-actions">
-                    <button class="btn btn-sm btn-ghost" style="padding: 4px 8px; font-size: 0.75rem; color: var(--primary-teal);" onclick="UI.openReciboModal(${at.id_atendimento})">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                      Ver Recibo & Split
-                    </button>
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                      <button class="btn btn-sm btn-ghost" style="padding: 4px 8px; font-size: 0.75rem; color: var(--primary-teal);" onclick="UI.openReciboModal(${at.id_atendimento})">
+                        🧾 Recibo
+                      </button>
+                      <button class="btn btn-sm btn-outline-teal" style="padding: 4px 8px; font-size: 0.72rem;" onclick="UI.openAvaliacaoModal(${at.id_atendimento}, 'Freelancer')">
+                        ⭐ Avaliar Cliente
+                      </button>
+                    </div>
                     <span class="text-xs text-muted">ID #${at.id_atendimento}</span>
                   </div>
                 </div>
@@ -325,7 +328,11 @@ window.renderFreelancerHomeView = function() {
   `;
 };
 
-window.finalizarAtendimentoAction = function() {
+window.finalizarAtendimentoAction = function(idAtendimento) {
+  if (window.UI && window.UI.openFinalizarAtendimentoModal) {
+    window.UI.openFinalizarAtendimentoModal(idAtendimento);
+    return;
+  }
   window.appState.finalizarAtendimentoAtual();
   UI.showToast('Atendimento finalizado com sucesso! Repasse financeiro creditado na sua carteira.', 'success');
   window.router.renderCurrentRoute();

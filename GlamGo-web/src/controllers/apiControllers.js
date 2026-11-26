@@ -6,9 +6,14 @@ const UsuarioModel = require('../models/UsuarioModel');
 const EspacoModel = require('../models/EspacoModel');
 const AtendimentoModel = require('../models/AtendimentoModel');
 const TransacaoModel = require('../models/TransacaoModel');
+const AvaliacaoModel = require('../models/AvaliacaoModel');
+const ReembolsoModel = require('../models/ReembolsoModel');
 const { verifyPassword } = require('../utils/crypto');
 const { db } = require('../../database/db');
 const config = require('../config');
+
+// Armazenamento em memória para códigos de verificação de troca de contato (RNF01)
+const pendingContactVerifications = new Map();
 
 class AuthController {
   static async register(req, res) {
@@ -178,12 +183,90 @@ class UsuarioController {
 
   static async update(req, res) {
     try {
-      const { nome_completo, email, especialidade, preco_estimado, modalidade } = req.body;
-      const updated = UsuarioModel.updateProfile(req.params.id, { nome_completo, email, especialidade, preco_estimado, modalidade });
+      const { nome_completo, email, telefone, especialidade, preco_estimado, modalidade } = req.body;
+      const updated = UsuarioModel.updateProfile(req.params.id, { nome_completo, email, telefone, especialidade, preco_estimado, modalidade });
       if (!updated) return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
       return res.status(200).json({
         success: true,
         message: 'Dados cadastrais atualizados com sucesso!',
+        user: updated
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  /**
+   * RNF01: Solicitar troca segura de Telefone (via E-mail) ou de E-mail (via WhatsApp/SMS)
+   * Disponível para todos os perfis.
+   */
+  static async solicitarTrocaContato(req, res) {
+    try {
+      const idUsuario = parseInt(req.params.id, 10);
+      const { tipo_alteracao, novo_valor, canal } = req.body;
+      const user = UsuarioModel.findById(idUsuario);
+      if (!user) return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+
+      if (!['telefone', 'email'].includes(tipo_alteracao) || !novo_valor) {
+        return res.status(400).json({ success: false, error: 'tipo_alteracao (telefone ou email) e novo_valor são obrigatórios.' });
+      }
+
+      const canalEfetivo = tipo_alteracao === 'telefone'
+        ? 'email'
+        : (canal === 'sms' ? 'sms' : 'whatsapp');
+
+      const codigo = String(Math.floor(100000 + Math.random() * 900000));
+      pendingContactVerifications.set(`${idUsuario}:${tipo_alteracao}`, {
+        codigo,
+        novo_valor: novo_valor.trim(),
+        canal: canalEfetivo,
+        expiresAt: Date.now() + 15 * 60 * 1000
+      });
+
+      const destinoNotificacao = tipo_alteracao === 'telefone'
+        ? (user.email || 'seu e-mail cadastrado')
+        : (user.telefone || 'seu número de celular cadastrado');
+
+      return res.status(200).json({
+        success: true,
+        canal: canalEfetivo,
+        destino: destinoNotificacao,
+        codigo_simulacao: codigo,
+        message: tipo_alteracao === 'telefone'
+          ? `Código de confirmação enviado para o e-mail ${destinoNotificacao}.`
+          : `Código de confirmação enviado via ${canalEfetivo.toUpperCase()} para ${destinoNotificacao}.`
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async confirmarTrocaContato(req, res) {
+    try {
+      const idUsuario = parseInt(req.params.id, 10);
+      const { tipo_alteracao, codigo, novo_valor } = req.body;
+      const key = `${idUsuario}:${tipo_alteracao}`;
+      const pending = pendingContactVerifications.get(key);
+
+      if (!pending || Date.now() > pending.expiresAt) {
+        return res.status(400).json({ success: false, error: 'Código expirado ou não solicitado. Solicite um novo código.' });
+      }
+      if (String(codigo).trim() !== pending.codigo) {
+        return res.status(400).json({ success: false, error: 'Código de verificação incorreto.' });
+      }
+
+      const valorFinal = novo_valor ? novo_valor.trim() : pending.novo_valor;
+      const updated = UsuarioModel.updateProfile(
+        idUsuario,
+        tipo_alteracao === 'telefone' ? { telefone: valorFinal } : { email: valorFinal }
+      );
+      pendingContactVerifications.delete(key);
+
+      return res.status(200).json({
+        success: true,
+        message: tipo_alteracao === 'telefone'
+          ? 'Telefone atualizado com sucesso após confirmação por e-mail!'
+          : 'E-mail atualizado com sucesso após confirmação via WhatsApp/SMS!',
         user: updated
       });
     } catch (err) {
@@ -264,15 +347,19 @@ class EspacoController {
 
   static async reserve(req, res) {
     try {
-      const { id_freelancer } = req.body;
+      const { id_freelancer, duracao_horas, servico_selecionado, preco_hora_override } = req.body;
       if (!id_freelancer) {
         return res.status(400).json({ success: false, error: 'id_freelancer é obrigatório para reserva.' });
       }
 
-      const reservado = EspacoModel.reserve(req.params.id, id_freelancer);
+      const reservado = EspacoModel.reserve(req.params.id, id_freelancer, {
+        duracao_horas,
+        servico_selecionado,
+        preco_hora_override
+      });
       return res.status(200).json({
         success: true,
-        message: 'Espaço reservado com sucesso! Cronômetro de 30 minutos ativado.',
+        message: `Espaço reservado por ${reservado.duracao_horas || 1}h! Cronômetro de 30 minutos ativado.`,
         espaco: reservado
       });
     } catch (err) {
@@ -326,6 +413,7 @@ class AtendimentoController {
         id_cliente,
         id_freelancer,
         id_espaco,
+        id_salao,
         servico,
         tipo,
         valor_total,
@@ -346,6 +434,7 @@ class AtendimentoController {
         id_cliente,
         id_freelancer,
         id_espaco,
+        id_salao,
         servico,
         tipo,
         status: req.body.status || 'Pendente',
@@ -394,6 +483,43 @@ class AtendimentoController {
         success: true,
         message: `Status do atendimento alterado para ${status}.`,
         atendimento: updated
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
+  /**
+   * RF03: Finalizar serviço adicionando serviços adicionais antes do encerramento
+   */
+  static async finalizar(req, res) {
+    try {
+      const { servicos_adicionais = [] } = req.body;
+      const updated = AtendimentoModel.finalizarComAdicionais(req.params.id, { servicos_adicionais });
+      return res.status(200).json({
+        success: true,
+        message: 'Atendimento finalizado! Opções de pagamento liberadas para a cliente.',
+        atendimento: updated
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
+  /**
+   * RF05: Cliente efetua pagamento pós-atendimento com as 5 modalidades
+   */
+  static async pagar(req, res) {
+    try {
+      const { metodo_pagamento } = req.body;
+      if (!metodo_pagamento) {
+        return res.status(400).json({ success: false, error: 'metodo_pagamento é obrigatório.' });
+      }
+      const resultado = AtendimentoModel.registrarPagamento(req.params.id, { metodo_pagamento });
+      return res.status(200).json({
+        success: true,
+        message: 'Pagamento confirmado com sucesso!',
+        ...resultado
       });
     } catch (err) {
       return res.status(400).json({ success: false, error: err.message });
@@ -487,12 +613,12 @@ class ServicoController {
 
   static async create(req, res) {
     try {
-      const { id_usuario, nome, descricao, preco, duracao_minutos, senha } = req.body;
+      const { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha } = req.body;
       if (!id_usuario || !nome || preco === undefined) {
         return res.status(400).json({ success: false, error: 'Campos obrigatórios: id_usuario, nome e preco.' });
       }
 
-      // Requisito obrigatório do usuário: requisitar a senha para salvar alterações
+      // RF13: Confirmação de senha obrigatória para cadastrar serviço
       if (!senha) {
         return res.status(400).json({ success: false, error: 'Confirmação de senha é obrigatória para salvar alterações nos serviços.' });
       }
@@ -508,12 +634,14 @@ class ServicoController {
       }
 
       const ServicoModel = require('../models/ServicoModel');
+      const cobranca = user.tipo_perfil === 'Salao' ? 'por_hora' : (tipo_cobranca || 'fixo');
       const novoServico = ServicoModel.create({
         id_usuario,
         nome,
         descricao,
         preco,
-        duracao_minutos: duracao_minutos || 60
+        duracao_minutos: cobranca === 'por_hora' ? 60 : (duracao_minutos || 60),
+        tipo_cobranca: cobranca
       });
 
       return res.status(201).json({
@@ -526,10 +654,65 @@ class ServicoController {
     }
   }
 
+  static async update(req, res) {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha } = req.body;
+
+      // RF13: Confirmação de senha obrigatória para editar serviço
+      if (!senha) {
+        return res.status(400).json({ success: false, error: 'Confirmação de senha é obrigatória para editar serviços.' });
+      }
+
+      const ServicoModel = require('../models/ServicoModel');
+      const existente = ServicoModel.findById(id);
+      if (!existente) {
+        return res.status(404).json({ success: false, error: 'Serviço não encontrado.' });
+      }
+
+      const ownerId = id_usuario || existente.id_usuario;
+      const user = UsuarioModel.findByIdWithPassword(ownerId);
+      if (!user) {
+        return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+      }
+
+      if (!verifyPassword(senha, user.senha_hash)) {
+        return res.status(401).json({ success: false, error: 'Senha incorreta. A edição não foi salva.' });
+      }
+
+      const atualizado = ServicoModel.update(id, {
+        id_usuario: ownerId,
+        nome,
+        descricao,
+        preco,
+        duracao_minutos,
+        tipo_cobranca: user.tipo_perfil === 'Salao' ? 'por_hora' : tipo_cobranca
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Serviço atualizado com sucesso!',
+        servico: atualizado
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
   static async delete(req, res) {
     try {
       const id = req.params.id;
-      const { id_usuario } = req.body;
+      const { id_usuario, senha } = req.body;
+
+      // RF13: Validar senha na exclusão quando fornecida
+      if (senha !== undefined) {
+        const ownerId = id_usuario || require('../models/ServicoModel').findById(id)?.id_usuario;
+        const user = ownerId ? UsuarioModel.findByIdWithPassword(ownerId) : null;
+        if (!user || !verifyPassword(senha, user.senha_hash)) {
+          return res.status(401).json({ success: false, error: 'Senha incorreta. Não foi possível excluir o serviço.' });
+        }
+      }
+
       const ServicoModel = require('../models/ServicoModel');
       ServicoModel.delete(id, id_usuario);
       return res.status(200).json({ success: true, message: 'Serviço removido com sucesso.' });
@@ -561,13 +744,27 @@ class PagamentoController {
         return res.status(400).json({ success: false, error: 'id_usuario, tipo e dados são obrigatórios.' });
       }
 
-      // Validar regra de negócio: Salão NÃO PODE cadastrar PIX, somente conta corrente
+      // RF12: Regras estritas por perfil
       const user = UsuarioModel.findById(id_usuario);
-      if (user && user.tipo_perfil === 'Salao' && tipo === 'pix') {
-        return res.status(400).json({
-          success: false,
-          error: 'Conforme a Lei do Salão Parceiro, salões parceiros só podem receber repasses via Conta Corrente bancária vinculada ao CNPJ.'
-        });
+      if (user) {
+        if (user.tipo_perfil === 'Salao' && tipo !== 'conta_corrente') {
+          return res.status(400).json({
+            success: false,
+            error: 'Conforme a Lei do Salão Parceiro, salões parceiros só podem receber repasses via Conta Corrente bancária vinculada ao CNPJ.'
+          });
+        }
+        if (user.tipo_perfil === 'Freelancer' && !['pix', 'conta_corrente'].includes(tipo)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Profissionais Freelancers podem cadastrar apenas Chave PIX ou Conta Corrente para recebimento.'
+          });
+        }
+        if (user.tipo_perfil === 'Cliente' && !['cartao_credito', 'cartao_debito'].includes(tipo)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Clientes podem gerenciar Cartão de Crédito ou Cartão de Débito nas formas de pagamento salvas.'
+          });
+        }
       }
 
       const PagamentoModel = require('../models/PagamentoModel');
@@ -587,6 +784,128 @@ class PagamentoController {
       return res.status(500).json({ success: false, error: err.message });
     }
   }
+
+  static async delete(req, res) {
+    try {
+      const PagamentoModel = require('../models/PagamentoModel');
+      PagamentoModel.delete(req.params.id, req.body?.id_usuario);
+      return res.status(200).json({ success: true, message: 'Forma de pagamento removida com sucesso.' });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+}
+
+class ReembolsoController {
+  static async list(req, res) {
+    try {
+      const { id_cliente } = req.query;
+      if (!id_cliente) {
+        return res.status(400).json({ success: false, error: 'id_cliente é obrigatório.' });
+      }
+      const reembolsos = ReembolsoModel.findByCliente(parseInt(id_cliente, 10));
+      return res.status(200).json({ success: true, count: reembolsos.length, reembolsos });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async create(req, res) {
+    try {
+      const { id_atendimento, id_cliente, valor, destino, dados_destino } = req.body;
+      if (!id_atendimento || !id_cliente || !valor || !destino) {
+        return res.status(400).json({ success: false, error: 'id_atendimento, id_cliente, valor e destino são obrigatórios.' });
+      }
+
+      const reembolso = ReembolsoModel.create({
+        id_atendimento,
+        id_cliente,
+        valor,
+        destino,
+        dados_destino
+      });
+      const clienteAtualizado = UsuarioModel.findById(id_cliente);
+
+      return res.status(201).json({
+        success: true,
+        message: destino === 'saldo'
+          ? `Reembolso de R$ ${parseFloat(valor).toFixed(2)} creditado imediatamente no seu Saldo GlamGo!`
+          : `Solicitação de reembolso de R$ ${parseFloat(valor).toFixed(2)} via ${destino === 'pix' ? 'PIX' : 'Conta Bancária'} registrada!`,
+        reembolso,
+        cliente_saldo: clienteAtualizado ? parseFloat(clienteAtualizado.saldo || 0) : 0
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+}
+
+class AvaliacaoController {
+  static async create(req, res) {
+    try {
+      const { id_atendimento, id_avaliador, id_avaliado, papel_avaliador, papel_avaliado, nota, tags, comentario } = req.body;
+      if (!id_atendimento || !id_avaliador || !id_avaliado || !nota) {
+        return res.status(400).json({ success: false, error: 'id_atendimento, id_avaliador, id_avaliado e nota são obrigatórios.' });
+      }
+
+      const avaliador = UsuarioModel.findById(id_avaliador);
+      const avaliado = UsuarioModel.findById(id_avaliado);
+
+      const avaliacao = AvaliacaoModel.create({
+        id_atendimento,
+        id_avaliador,
+        id_avaliado,
+        papel_avaliador: papel_avaliador || (avaliador ? avaliador.tipo_perfil : 'Cliente'),
+        papel_avaliado: papel_avaliado || (avaliado ? avaliado.tipo_perfil : 'Freelancer'),
+        nota,
+        tags: tags || [],
+        comentario: comentario || ''
+      });
+
+      return res.status(201).json({
+        success: true,
+        liberada: avaliacao.liberada,
+        message: avaliacao.liberada
+          ? 'Avaliação registrada e liberada! As médias foram atualizadas.'
+          : 'Avaliação registrada! Por regra de avaliação cega, será exibida quando a outra parte avaliar ou após 24 horas.',
+        avaliacao
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getByUsuario(req, res) {
+    try {
+      const resumo = AvaliacaoModel.findPublicByAvaliado(req.params.id);
+      return res.status(200).json({ success: true, ...resumo });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getByAtendimento(req, res) {
+    try {
+      const viewerId = req.query.viewer_id || null;
+      const avaliacoes = AvaliacaoModel.findByAtendimento(req.params.id, viewerId);
+      return res.status(200).json({ success: true, count: avaliacoes.length, avaliacoes });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async simular24h(req, res) {
+    try {
+      const avaliacoes = AvaliacaoModel.simularExpiracao24h(req.params.id);
+      return res.status(200).json({
+        success: true,
+        message: 'Prazo de 24h simulado! Avaliações liberadas e médias recalculadas.',
+        avaliacoes
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
 }
 
 module.exports = {
@@ -597,5 +916,7 @@ module.exports = {
   AtendimentoController,
   ServicoController,
   PagamentoController,
+  ReembolsoController,
+  AvaliacaoController,
   AdminController
 };

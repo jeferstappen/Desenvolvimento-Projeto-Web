@@ -1,0 +1,453 @@
+/**
+ * GlamGo - Suíte de Testes Automatizados dos Novos Requisitos
+ * Valida RF01, RF02, RF03, RF04, RF05, RF12, RF13, RF15, RF16, RF17, RF18, RNF01 e RNF02
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { db } = require('./database/db');
+const { handleApiRequest } = require('./src/routes/apiRouter');
+const UsuarioModel = require('./src/models/UsuarioModel');
+const EspacoModel = require('./src/models/EspacoModel');
+const AtendimentoModel = require('./src/models/AtendimentoModel');
+const AvaliacaoModel = require('./src/models/AvaliacaoModel');
+
+let passCount = 0;
+let failCount = 0;
+
+function assert(condition, message) {
+  if (condition) {
+    console.log(`  ✅ [PASS] ${message}`);
+    passCount++;
+  } else {
+    console.error(`  ❌ [FAIL] ${message}`);
+    failCount++;
+  }
+}
+
+/**
+ * Invoca o roteador REST in-process (sem depender de bind de porta TCP)
+ */
+async function callApi(method, url, body = null) {
+  return new Promise((resolve, reject) => {
+    const req = new EventEmitter();
+    req.method = method;
+    req.url = url;
+    const rawBody = body ? JSON.stringify(body) : '';
+    req.headers = rawBody ? { 'content-length': String(Buffer.byteLength(rawBody)), 'content-type': 'application/json' } : {};
+
+    const res = {
+      statusCode: 200,
+      headers: {},
+      setHeader(k, v) { this.headers[k] = v; },
+      end(chunk) {
+        try {
+          resolve({ status: this.statusCode, data: chunk ? JSON.parse(chunk) : {} });
+        } catch (e) {
+          resolve({ status: this.statusCode, raw: chunk });
+        }
+      }
+    };
+
+    handleApiRequest(req, res).catch(reject);
+
+    process.nextTick(() => {
+      if (rawBody) req.emit('data', Buffer.from(rawBody));
+      req.emit('end');
+    });
+  });
+}
+
+async function runTests() {
+  console.log('\n====================================================================');
+  console.log(' 🧪 TESTES DOS NOVOS REQUISITOS FUNCIONAIS E NÃO FUNCIONAIS (GlamGo)');
+  console.log('====================================================================\n');
+
+  const cleanupIds = {
+    usuarios: [],
+    espacos: [],
+    servicos: [],
+    atendimentos: []
+  };
+  const saldoOriginalCliente1 = UsuarioModel.findById(1).saldo;
+
+  try {
+
+  // -------------------------------------------------------------------------
+  // RF01 & RF02: Serviço por hora no Salão Parceiro e Reserva com serviço + tempo
+  // -------------------------------------------------------------------------
+  console.log('📌 RF01 & RF02: Cobrança por hora do Salão e seleção de serviço + tempo pela Freelancer');
+  const srvSalaoRes = await callApi('POST', '/api/servicos', {
+    id_usuario: 3,
+    nome: 'Cabine VIP por Hora Teste',
+    descricao: 'Espaço completo cobrado por hora',
+    preco: 40.00,
+    senha: '12345678'
+  });
+  assert(srvSalaoRes.status === 201 && srvSalaoRes.data.servico.tipo_cobranca === 'por_hora',
+    'RF02: Serviço criado por Salão Parceiro é automaticamente salvo com tipo_cobranca = "por_hora"');
+  if (srvSalaoRes.data?.servico?.id_servico) cleanupIds.servicos.push(srvSalaoRes.data.servico.id_servico);
+
+  const espacoCriado = EspacoModel.create({
+    id_salao: 3,
+    tipo_espaco: 'Cadeira VIP RF01',
+    preco_hora: 40.00
+  });
+  cleanupIds.espacos.push(espacoCriado.id_espaco);
+  const reservaRes = await callApi('PUT', `/api/espacos/${espacoCriado.id_espaco}/reserva`, {
+    id_freelancer: 2,
+    duracao_horas: 2.5,
+    servico_selecionado: 'Cabine VIP por Hora Teste',
+    preco_hora_override: 40.00
+  });
+  assert(reservaRes.status === 200 && reservaRes.data.espaco.duracao_horas === 2.5,
+    'RF01: Freelancer escolheu serviço do Salão e duração de 2.5 horas');
+  assert(Math.abs(reservaRes.data.espaco.valor_reserva_total - 100.00) < 0.01,
+    'RF01/RF02: Valor total da reserva calculado por hora (2.5h × R$ 40 = R$ 100.00)');
+  assert(reservaRes.data.espaco.servico_selecionado === 'Cabine VIP por Hora Teste',
+    'RF01: Nome do serviço escolhido do Salão Parceiro gravado na reserva');
+
+  // -------------------------------------------------------------------------
+  // RF13: CRUD completo (Criar, Editar, Excluir) de serviços via FAB com senha
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RF13: Criar, Editar e Excluir serviços com confirmação obrigatória de senha');
+  const idServicoTeste = srvSalaoRes.data.servico.id_servico;
+
+  const editSemSenha = await callApi('PUT', `/api/servicos/${idServicoTeste}`, {
+    id_usuario: 3,
+    nome: 'Tentativa Sem Senha',
+    preco: 55.00
+  });
+  assert(editSemSenha.status === 400, 'RF13: Edição sem senha bloqueada com HTTP 400');
+
+  const editSenhaErrada = await callApi('PUT', `/api/servicos/${idServicoTeste}`, {
+    id_usuario: 3,
+    nome: 'Tentativa Senha Errada',
+    preco: 55.00,
+    senha: 'errada'
+  });
+  assert(editSenhaErrada.status === 401, 'RF13: Edição com senha incorreta bloqueada com HTTP 401');
+
+  const editOk = await callApi('PUT', `/api/servicos/${idServicoTeste}`, {
+    id_usuario: 3,
+    nome: 'Cabine VIP Editada',
+    preco: 50.00,
+    senha: '12345678'
+  });
+  assert(editOk.status === 200 && editOk.data.servico.nome === 'Cabine VIP Editada' && parseFloat(editOk.data.servico.preco) === 50.00,
+    'RF13: Edição de serviço validada com senha correta atualizada no banco');
+
+  const delSenhaErrada = await callApi('DELETE', `/api/servicos/${idServicoTeste}`, {
+    id_usuario: 3,
+    senha: 'errada'
+  });
+  assert(delSenhaErrada.status === 401, 'RF13: Exclusão com senha incorreta bloqueada com HTTP 401');
+
+  const delOk = await callApi('DELETE', `/api/servicos/${idServicoTeste}`, {
+    id_usuario: 3,
+    senha: '12345678'
+  });
+  assert(delOk.status === 200, 'RF13: Exclusão de serviço validada com senha correta');
+
+  // -------------------------------------------------------------------------
+  // RF12: Formas de pagamento segregadas por perfil
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RF12: Formas de pagamento e recebimento por perfil');
+  const cliDebito = await callApi('POST', '/api/pagamentos', {
+    id_usuario: 1,
+    tipo: 'cartao_debito',
+    dados: { numero_mascarado: '•••• 8812', titular: 'ISABELA SANTOS', bandeira: 'Visa' }
+  });
+  assert(cliDebito.status === 200, 'RF12: Cliente pode cadastrar Cartão de Débito');
+
+  const cliPixBloqueado = await callApi('POST', '/api/pagamentos', {
+    id_usuario: 1,
+    tipo: 'pix',
+    dados: { chave: 'teste@email.com' }
+  });
+  assert(cliPixBloqueado.status === 400, 'RF12: Cliente bloqueado de cadastrar PIX na aba de recebimento');
+
+  const freePix = await callApi('POST', '/api/pagamentos', {
+    id_usuario: 2,
+    tipo: 'pix',
+    dados: { tipo_chave: 'CPF', chave: '234.567.890-11', titular: 'Mariana Silva' }
+  });
+  assert(freePix.status === 200, 'RF12: Freelancer pode cadastrar Chave PIX');
+
+  const salaoPixBloqueado = await callApi('POST', '/api/pagamentos', {
+    id_usuario: 3,
+    tipo: 'pix',
+    dados: { chave: '12.345.678/0001-90' }
+  });
+  assert(salaoPixBloqueado.status === 400, 'RF12: Salão Parceiro bloqueado de cadastrar PIX (somente Conta Corrente)');
+
+  const salaoContaOk = await callApi('POST', '/api/pagamentos', {
+    id_usuario: 3,
+    tipo: 'conta_corrente',
+    dados: { banco: 'Itaú', agencia: '0124', conta: '48291-5', titular: 'Studio Elegance' }
+  });
+  assert(salaoContaOk.status === 200, 'RF12: Salão Parceiro cadastra Conta Corrente com sucesso');
+
+  // -------------------------------------------------------------------------
+  // RF03 & RF05 & RF04: Serviços adicionais, Pagamento (5 opções) e Reembolso
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RF03, RF05 & RF04: Serviços adicionais na finalização, Pagamento e Reembolso');
+  const atendRes = await callApi('POST', '/api/atendimentos', {
+    id_cliente: 1,
+    id_freelancer: 2,
+    id_salao: 3,
+    servico: 'Escova Modeladora',
+    tipo: 'No Salão',
+    status: 'Em Andamento',
+    valor_total: 100.00,
+    taxa_salao: 20.00
+  });
+  const idAt = atendRes.data.atendimento.id_atendimento;
+  cleanupIds.atendimentos.push(idAt);
+  assert(atendRes.status === 201 && atendRes.data.atendimento.cliente_avaliacao > 0,
+    'RF17: Atendimento criado já retorna a nota média da Cliente (cliente_avaliacao)');
+
+  // RF03: Finalizar com serviço adicional de R$ 50
+  const finRes = await callApi('PUT', `/api/atendimentos/${idAt}/finalizar`, {
+    servicos_adicionais: [{ nome: 'Hidratação Express', preco: 50.00 }]
+  });
+  assert(finRes.status === 200 && Math.abs(finRes.data.atendimento.valor_total - 150.00) < 0.01,
+    'RF03: Freelancer adicionou serviço extra (+R$ 50) atualizando total para R$ 150.00');
+  assert(finRes.data.atendimento.status_pagamento === 'Pendente',
+    'RF03/RF05: Após finalizar, pagamento fica Pendente aguardando escolha da cliente');
+
+  // RF05: Testar pagamento com Apple Pay (e checar cashback)
+  const saldoAntesPgto = UsuarioModel.findById(1).saldo;
+  const pgRes = await callApi('POST', `/api/atendimentos/${idAt}/pagar`, {
+    metodo_pagamento: 'apple_pay'
+  });
+  assert(pgRes.status === 200 && pgRes.data.atendimento.status_pagamento === 'Pago' && pgRes.data.atendimento.metodo_pagamento === 'apple_pay',
+    'RF05: Pagamento pós-atendimento com Apple Pay confirmado');
+  assert(pgRes.data.cashback_gerado === 3.00 && Math.abs(pgRes.data.cliente_saldo_atualizado - (saldoAntesPgto + 3.00)) < 0.01,
+    'RF05: Cashback de 2% (+R$ 3.00) creditado na carteira da cliente');
+
+  // RF04: Reembolso em Saldo na conta
+  const saldoAntesReemb = UsuarioModel.findById(1).saldo;
+  const reembSaldoRes = await callApi('POST', '/api/reembolsos', {
+    id_atendimento: idAt,
+    id_cliente: 1,
+    valor: 150.00,
+    destino: 'saldo'
+  });
+  assert(reembSaldoRes.status === 201 && Math.abs(reembSaldoRes.data.cliente_saldo - (saldoAntesReemb + 150.00)) < 0.01,
+    'RF04: Reembolso como Saldo na conta creditou +R$ 150.00 imediatamente na carteira');
+
+  // RF05: Pagar outro atendimento usando Saldo em Carteira / Cashback
+  const atendSaldo = AtendimentoModel.create({
+    id_cliente: 1,
+    id_freelancer: 2,
+    servico: 'Design de Sobrancelhas',
+    tipo: 'Domicílio',
+    valor_total: 60.00
+  });
+  cleanupIds.atendimentos.push(atendSaldo.id_atendimento);
+  AtendimentoModel.finalizarComAdicionais(atendSaldo.id_atendimento, { servicos_adicionais: [] });
+  const saldoAntesCarteira = UsuarioModel.findById(1).saldo;
+  const pgCarteira = await callApi('POST', `/api/atendimentos/${atendSaldo.id_atendimento}/pagar`, {
+    metodo_pagamento: 'saldo_carteira'
+  });
+  assert(pgCarteira.status === 200 && Math.abs(pgCarteira.data.cliente_saldo_atualizado - (saldoAntesCarteira - 60.00)) < 0.01,
+    'RF05: Pagamento com Saldo em Carteira/Cashback debitou corretamente R$ 60.00');
+
+  // RF04: Testar opções PIX e Conta Bancária para reembolso
+  const reembPix = await callApi('POST', '/api/reembolsos', {
+    id_atendimento: atendSaldo.id_atendimento,
+    id_cliente: 1,
+    valor: 60.00,
+    destino: 'pix',
+    dados_destino: { tipo_chave: 'Celular', chave: '(11) 98765-4321' }
+  });
+  assert(reembPix.status === 201 && reembPix.data.reembolso.destino === 'pix',
+    'RF04: Solicitação de reembolso via PIX registrada com sucesso');
+
+  const reembBanco = await callApi('POST', '/api/reembolsos', {
+    id_atendimento: atendSaldo.id_atendimento,
+    id_cliente: 1,
+    valor: 60.00,
+    destino: 'conta_bancaria',
+    dados_destino: { banco: 'Nubank', agencia: '0001', conta: '998877-1', titular: 'Isabela Santos' }
+  });
+  assert(reembBanco.status === 201 && reembBanco.data.reembolso.destino === 'conta_bancaria',
+    'RF04: Solicitação de reembolso via Conta Bancária registrada com sucesso');
+
+  // -------------------------------------------------------------------------
+  // RF15, RF16, RF17, RF18: Avaliação Bidirecional & Avaliação Cega (Simultânea / 24h)
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RF15, RF16, RF17 & RF18: Avaliação Bidirecional e Avaliação Cega');
+  // Criar um usuário de teste para validar recálculo isolado de média
+  const proTeste = UsuarioModel.create({
+    nome_completo: 'Pro Avaliacao Teste',
+    email: `pro.aval.${Date.now()}@teste.com`,
+    senha: '12345678',
+    tipo_perfil: 'Freelancer'
+  });
+  cleanupIds.usuarios.push(proTeste.id_usuario);
+  const cliTeste = UsuarioModel.create({
+    nome_completo: 'Cli Avaliacao Teste',
+    email: `cli.aval.${Date.now()}@teste.com`,
+    senha: '12345678',
+    tipo_perfil: 'Cliente'
+  });
+  cleanupIds.usuarios.push(cliTeste.id_usuario);
+  const atAval = AtendimentoModel.create({
+    id_cliente: cliTeste.id_usuario,
+    id_freelancer: proTeste.id_usuario,
+    id_salao: 3,
+    servico: 'Corte & Escova',
+    tipo: 'No Salão',
+    valor_total: 120.00
+  });
+  cleanupIds.atendimentos.push(atAval.id_atendimento);
+  AtendimentoModel.updateStatus(atAval.id_atendimento, 'Concluído');
+
+  // 1) Cliente avalia Freelancer (nota 3) -> Deve ficar OCULTA (cega) até Freelancer avaliar ou 24h
+  const avCli = await callApi('POST', '/api/avaliacoes', {
+    id_atendimento: atAval.id_atendimento,
+    id_avaliador: cliTeste.id_usuario,
+    id_avaliado: proTeste.id_usuario,
+    papel_avaliador: 'Cliente',
+    papel_avaliado: 'Freelancer',
+    nota: 3,
+    tags: ['Pontual'],
+    comentario: 'Bom atendimento!'
+  });
+  assert(avCli.status === 201 && avCli.data.liberada === false,
+    'RF15/RF18: Avaliação da Cliente permanece oculta (liberada=false) enquanto Freelancer não avalia');
+
+  const pubAntes = await callApi('GET', `/api/avaliacoes/usuario/${proTeste.id_usuario}`);
+  assert(pubAntes.data.total_avaliacoes === 0 && parseFloat(UsuarioModel.findById(proTeste.id_usuario).avaliacao) === 5.0,
+    'RF18: Avaliação cega NÃO aparece no perfil público e NÃO recalcula média antes da contraparte');
+
+  const visaoProAntes = await callApi('GET', `/api/avaliacoes/atendimento/${atAval.id_atendimento}?viewer_id=${proTeste.id_usuario}`);
+  assert(visaoProAntes.data.count === 0,
+    'RF18: Freelancer não consegue visualizar a nota que recebeu antes de avaliar');
+
+  // 2) Freelancer avalia Cliente (nota 4) -> AMBAS devem ser liberadas simultaneamente!
+  const avPro = await callApi('POST', '/api/avaliacoes', {
+    id_atendimento: atAval.id_atendimento,
+    id_avaliador: proTeste.id_usuario,
+    id_avaliado: cliTeste.id_usuario,
+    papel_avaliador: 'Freelancer',
+    papel_avaliado: 'Cliente',
+    nota: 4,
+    tags: ['Pontual', 'Educada']
+  });
+  assert(avPro.status === 201 && avPro.data.liberada === true,
+    'RF16/RF18: Após ambas as partes avaliarem, avaliação cega é liberada simultaneamente!');
+
+  const pubDepois = await callApi('GET', `/api/avaliacoes/usuario/${proTeste.id_usuario}`);
+  assert(pubDepois.data.total_avaliacoes === 1 && Math.abs(pubDepois.data.media - 3.0) < 0.01,
+    'RF17/RF18: Perfil público da Freelancer exibe comentário e média recalculada (3.0)');
+  assert(Math.abs(parseFloat(UsuarioModel.findById(cliTeste.id_usuario).avaliacao) - 4.0) < 0.01,
+    'RF17/RF18: Média da Cliente recalculada automaticamente (4.0)');
+
+  // 3) Regra das 24 horas (RF18): avaliação unilateral com mais de 24h é liberada automaticamente
+  const at24h = AtendimentoModel.create({
+    id_cliente: cliTeste.id_usuario,
+    id_freelancer: proTeste.id_usuario,
+    servico: 'Manicure Express',
+    tipo: 'Domicílio',
+    valor_total: 80.00
+  });
+  cleanupIds.atendimentos.push(at24h.id_atendimento);
+  db.run("UPDATE atendimento SET status = 'Concluído', concluido_em = datetime('now', '-25 hours') WHERE id_atendimento = ?", [at24h.id_atendimento]);
+  const av24h = await callApi('POST', '/api/avaliacoes', {
+    id_atendimento: at24h.id_atendimento,
+    id_avaliador: cliTeste.id_usuario,
+    id_avaliado: proTeste.id_usuario,
+    papel_avaliador: 'Cliente',
+    papel_avaliado: 'Freelancer',
+    nota: 5,
+    tags: ['Excelente acabamento'],
+    comentario: 'Perfeito!'
+  });
+  assert(av24h.status === 201 && av24h.data.liberada === true,
+    'RF18: Avaliação unilateral após prazo de 24 horas é liberada automaticamente');
+  assert(Math.abs(parseFloat(UsuarioModel.findById(proTeste.id_usuario).avaliacao) - 4.0) < 0.01,
+    'RF18: Média recalculada corretamente após liberação de 24h ((3+5)/2 = 4.0)');
+
+  // -------------------------------------------------------------------------
+  // RNF01 & RNF02: Troca de Telefone via E-mail, Troca de E-mail via WhatsApp/SMS & Perfil Freelancer
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RNF01 & RNF02: Troca segura de Telefone/E-mail em todos os perfis e Perfil Freelancer');
+  const solTel = await callApi('POST', `/api/usuarios/${cliTeste.id_usuario}/solicitar-troca-contato`, {
+    tipo_alteracao: 'telefone',
+    novo_valor: '(11) 97777-6666',
+    canal: 'email'
+  });
+  assert(solTel.status === 200 && solTel.data.canal === 'email' && solTel.data.codigo_simulacao.length === 6,
+    'RNF01: Solicitação de troca de telefone envia código via E-mail');
+
+  const confTel = await callApi('POST', `/api/usuarios/${cliTeste.id_usuario}/confirmar-troca-contato`, {
+    tipo_alteracao: 'telefone',
+    codigo: solTel.data.codigo_simulacao,
+    novo_valor: '(11) 97777-6666'
+  });
+  assert(confTel.status === 200 && confTel.data.user.telefone === '(11) 97777-6666',
+    'RNF01: Telefone atualizado com sucesso após validação do código enviado por e-mail');
+
+  const novoEmailPro = `pro.novo.${Date.now()}@teste.com`;
+  const solEmail = await callApi('POST', `/api/usuarios/${proTeste.id_usuario}/solicitar-troca-contato`, {
+    tipo_alteracao: 'email',
+    novo_valor: novoEmailPro,
+    canal: 'whatsapp'
+  });
+  assert(solEmail.status === 200 && solEmail.data.canal === 'whatsapp',
+    'RNF01: Solicitação de troca de e-mail envia código via WhatsApp (disponível também em Freelancer/Salão)');
+
+  const confEmail = await callApi('POST', `/api/usuarios/${proTeste.id_usuario}/confirmar-troca-contato`, {
+    tipo_alteracao: 'email',
+    codigo: solEmail.data.codigo_simulacao,
+    novo_valor: novoEmailPro
+  });
+  assert(confEmail.status === 200 && confEmail.data.user.email === novoEmailPro,
+    'RNF01: E-mail atualizado com sucesso após validação via WhatsApp/SMS');
+
+  // Auditoria estática das views RNF01 e RNF02
+  const editarPerfilSrc = fs.readFileSync(path.join(__dirname, 'js/views/editarPerfilView.js'), 'utf8');
+  const perfilSrc = fs.readFileSync(path.join(__dirname, 'js/views/perfilView.js'), 'utf8');
+  assert(!editarPerfilSrc.includes('edit-preco') && !editarPerfilSrc.includes('Preço Estimado (R$)'),
+    'RNF02: Campo "Preço Estimado" removido de Meus Dados Cadastrais do Freelancer');
+  assert(editarPerfilSrc.includes('Modalidade de Atendimento') && perfilSrc.includes('Modalidade de Atendimento Ativa'),
+    'RNF02: Modalidade de Atendimento com destaque tanto no Perfil quanto em Meus Dados Cadastrais');
+  assert(editarPerfilSrc.includes('abrirModalTrocaTelefone') && editarPerfilSrc.includes('abrirModalTrocaEmail'),
+    'RNF01: Opções de troca de Telefone (via E-mail) e E-mail (via WhatsApp/SMS) presentes para todos os perfis');
+
+  } finally {
+    // Limpar todos os registros temporários criados durante o teste para manter o banco limpo
+    for (const idAt of cleanupIds.atendimentos) {
+      db.run('DELETE FROM avaliacao WHERE id_atendimento = ?', [idAt]);
+      db.run('DELETE FROM reembolso WHERE id_atendimento = ?', [idAt]);
+      db.run('DELETE FROM transacao WHERE id_atendimento = ?', [idAt]);
+      db.run('DELETE FROM atendimento WHERE id_atendimento = ?', [idAt]);
+    }
+    for (const idEsp of cleanupIds.espacos) {
+      db.run('DELETE FROM espaco WHERE id_espaco = ?', [idEsp]);
+    }
+    for (const idSrv of cleanupIds.servicos) {
+      db.run('DELETE FROM servico_ofertado WHERE id_servico = ?', [idSrv]);
+    }
+    for (const idUsr of cleanupIds.usuarios) {
+      db.run('DELETE FROM avaliacao WHERE id_avaliador = ? OR id_avaliado = ?', [idUsr, idUsr]);
+      db.run('DELETE FROM usuario WHERE id_usuario = ?', [idUsr]);
+    }
+    db.run('UPDATE usuario SET saldo = ? WHERE id_usuario = 1', [saldoOriginalCliente1]);
+  }
+
+  console.log('\n====================================================================');
+  console.log(` 📊 RESULTADO: ${passCount} passaram, ${failCount} falharam.`);
+  console.log('====================================================================\n');
+
+  if (failCount > 0) process.exit(1);
+}
+
+runTests().catch(err => {
+  console.error('❌ Erro fatal:', err);
+  process.exit(1);
+});

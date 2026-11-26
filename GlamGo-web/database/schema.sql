@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS espaco (
     foto VARCHAR(255) DEFAULT 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80',
     visualizacoes_hoje INTEGER DEFAULT 0,
     tempo_reserva_segundos INTEGER DEFAULT 1800,
+    duracao_horas REAL DEFAULT 1.0,
+    valor_reserva_total DECIMAL(10, 2) DEFAULT 0.00,
+    servico_selecionado VARCHAR(150) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_salao) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
     FOREIGN KEY (id_freelancer_reserva) REFERENCES usuario(id_usuario) ON DELETE SET NULL
@@ -52,6 +55,7 @@ CREATE TABLE IF NOT EXISTS atendimento (
     id_cliente INTEGER NOT NULL,
     id_freelancer INTEGER NOT NULL,
     id_espaco INTEGER NULL,
+    id_salao INTEGER NULL,
     servico VARCHAR(150) NOT NULL,
     tipo VARCHAR(50) NOT NULL DEFAULT 'No Salão' CHECK(tipo IN ('Domicílio', 'No Salão')),
     status VARCHAR(50) NOT NULL DEFAULT 'Pendente' CHECK(status IN ('Pendente', 'Em Andamento', 'Concluído', 'Cancelado', 'Recusado')),
@@ -66,6 +70,9 @@ CREATE TABLE IF NOT EXISTS atendimento (
     hora_agendamento VARCHAR(50) NULL,
     duracao_minutos INTEGER DEFAULT 30,
     servicos_adicionais_json TEXT NULL,
+    status_pagamento VARCHAR(50) DEFAULT 'Pendente' CHECK(status_pagamento IN ('Pendente', 'Pago', 'Reembolsado')),
+    metodo_pagamento VARCHAR(50) NULL,
+    concluido_em TIMESTAMP NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_cliente) REFERENCES usuario(id_usuario) ON DELETE RESTRICT,
     FOREIGN KEY (id_freelancer) REFERENCES usuario(id_usuario) ON DELETE RESTRICT,
@@ -104,6 +111,7 @@ CREATE TABLE IF NOT EXISTS servico_ofertado (
     descricao TEXT NULL,
     preco DECIMAL(10, 2) NOT NULL,
     duracao_minutos INTEGER NOT NULL DEFAULT 60,
+    tipo_cobranca VARCHAR(30) DEFAULT 'fixo' CHECK(tipo_cobranca IN ('fixo', 'por_hora')),
     ativo INTEGER DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
@@ -121,6 +129,39 @@ CREATE TABLE IF NOT EXISTS forma_pagamento_usuario (
     FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
 );
 
+-- Tabela: avaliacao (RF15, RF16, RF17, RF18 - Avaliação Bidirecional e Cega)
+CREATE TABLE IF NOT EXISTS avaliacao (
+    id_avaliacao INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_atendimento INTEGER NOT NULL,
+    id_avaliador INTEGER NOT NULL,
+    id_avaliado INTEGER NOT NULL,
+    papel_avaliador VARCHAR(50) NOT NULL CHECK(papel_avaliador IN ('Cliente', 'Freelancer', 'Salao')),
+    papel_avaliado VARCHAR(50) NOT NULL CHECK(papel_avaliado IN ('Cliente', 'Freelancer', 'Salao')),
+    nota INTEGER NOT NULL CHECK(nota BETWEEN 1 AND 5),
+    tags_json TEXT NULL,
+    comentario TEXT NULL,
+    liberada INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(id_atendimento, id_avaliador, id_avaliado),
+    FOREIGN KEY (id_atendimento) REFERENCES atendimento(id_atendimento) ON DELETE CASCADE,
+    FOREIGN KEY (id_avaliador) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+    FOREIGN KEY (id_avaliado) REFERENCES usuario(id_usuario) ON DELETE CASCADE
+);
+
+-- Tabela: reembolso (RF04 - Reembolso via Saldo, PIX ou Conta Bancária)
+CREATE TABLE IF NOT EXISTS reembolso (
+    id_reembolso INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_atendimento INTEGER NOT NULL,
+    id_cliente INTEGER NOT NULL,
+    valor DECIMAL(10, 2) NOT NULL,
+    destino VARCHAR(50) NOT NULL CHECK(destino IN ('saldo', 'pix', 'conta_bancaria')),
+    dados_destino_json TEXT NULL,
+    status VARCHAR(50) DEFAULT 'Processado',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_atendimento) REFERENCES atendimento(id_atendimento) ON DELETE CASCADE,
+    FOREIGN KEY (id_cliente) REFERENCES usuario(id_usuario) ON DELETE CASCADE
+);
+
 -- Índices para otimização de consultas espaciais e relacionais
 CREATE INDEX IF NOT EXISTS idx_usuario_perfil ON usuario(tipo_perfil);
 CREATE INDEX IF NOT EXISTS idx_usuario_coords ON usuario(latitude, longitude);
@@ -130,3 +171,6 @@ CREATE INDEX IF NOT EXISTS idx_atendimento_cliente ON atendimento(id_cliente);
 CREATE INDEX IF NOT EXISTS idx_atendimento_freelancer ON atendimento(id_freelancer);
 CREATE INDEX IF NOT EXISTS idx_atendimento_status ON atendimento(status);
 CREATE INDEX IF NOT EXISTS idx_servico_usuario ON servico_ofertado(id_usuario);
+CREATE INDEX IF NOT EXISTS idx_avaliacao_avaliado ON avaliacao(id_avaliado);
+CREATE INDEX IF NOT EXISTS idx_avaliacao_atendimento ON avaliacao(id_atendimento);
+CREATE INDEX IF NOT EXISTS idx_reembolso_cliente ON reembolso(id_cliente);

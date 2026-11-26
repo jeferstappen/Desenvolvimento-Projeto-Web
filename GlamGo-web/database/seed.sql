@@ -64,13 +64,15 @@ VALUES
 ('tempo_limite_reserva_minutos', '30', 'Tempo de tolerância para o comparecimento ao salão parceiro');
 
 -- Inserção de Serviços Ofertados Padrão
-INSERT OR IGNORE INTO servico_ofertado (id_servico, id_usuario, nome, descricao, preco, duracao_minutos, ativo)
+INSERT OR IGNORE INTO servico_ofertado (id_servico, id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, ativo)
 VALUES
-(1, 2, 'Escova Modeladora & Hidratação', 'Lavagem com produtos de alta performance e escova com finalização de brilho.', 95.00, 45, 1),
-(2, 2, 'Penteado para Festas', 'Penteados clássicos, tranças sofisticadas e semi-presos.', 150.00, 60, 1),
-(3, 101, 'Design de Sobrancelhas com Henna', 'Alinhamento com visagismo facial e preenchimento com henna natural.', 75.00, 30, 1),
-(4, 103, 'Manicure & Esmaltação em Gel', 'Cuticulagem russa, cutilagem e esmaltação em gel de alta durabilidade.', 85.00, 60, 1),
-(5, 3, 'Cadeira de Barbeiro / Visagismo', 'Aluguel por hora com lavatório incluso.', 35.00, 60, 1);
+(1, 2, 'Escova Modeladora & Hidratação', 'Lavagem com produtos de alta performance e escova com finalização de brilho.', 95.00, 45, 'fixo', 1),
+(2, 2, 'Penteado para Festas', 'Penteados clássicos, tranças sofisticadas e semi-presos.', 150.00, 60, 'fixo', 1),
+(3, 101, 'Design de Sobrancelhas com Henna', 'Alinhamento com visagismo facial e preenchimento com henna natural.', 75.00, 30, 'fixo', 1),
+(4, 103, 'Manicure & Esmaltação em Gel', 'Cuticulagem russa, cutilagem e esmaltação em gel de alta durabilidade.', 85.00, 60, 'fixo', 1),
+(5, 3, 'Cadeira de Barbeiro / Visagismo', 'Aluguel por hora com lavatório incluso.', 35.00, 60, 'por_hora', 1),
+(6, 3, 'Estação Completa de Cabelo & Lavatório', 'Infraestrutura completa cobrada por hora para profissionais autônomas.', 30.00, 60, 'por_hora', 1),
+(7, 4, 'Bancada VIP de Maquiagem & Iluminação', 'Camarim com iluminação profissional cobrado por hora.', 28.00, 60, 'por_hora', 1);
 
 -- Inserção de Formas de Pagamento Padrão
 INSERT OR IGNORE INTO forma_pagamento_usuario (id_pagamento, id_usuario, tipo, dados_json, is_preferencial)

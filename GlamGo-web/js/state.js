@@ -3,7 +3,7 @@
  * Corresponde aos modelos relacionais: usuario, espaco, atendimento, transacao
  */
 
-const STORAGE_KEY = 'aghatacris_state_v5';
+const STORAGE_KEY = 'aghatacris_state_v6';
 
 const defaultState = {
   currentRole: 'cliente', // 'cliente' | 'freelancer' | 'salao' | 'admin'
@@ -11,10 +11,13 @@ const defaultState = {
     id_usuario: 1,
     nome_completo: 'Isabela Santos',
     email: 'isabela.santos@email.com',
+    telefone: '(11) 98765-4321',
     tipo_perfil: 'Cliente',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
     latitude: -23.561684,
     longitude: -46.655981,
+    saldo: 85.00,
+    avaliacao: 5.0,
     isOnline: true
   },
   userPasswords: {
@@ -28,17 +31,23 @@ const defaultState = {
       id_usuario: 1,
       nome_completo: 'Isabela Santos',
       email: 'isabela.santos@email.com',
+      telefone: '(11) 98765-4321',
       tipo_perfil: 'Cliente',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
       badge: 'Nível Ouro',
+      saldo: 85.00,
+      avaliacao: 5.0,
       servicosRealizados: 12
     },
     freelancer: {
       id_usuario: 2,
       nome_completo: 'Mariana Silva',
       email: 'mariana.silva@beauty.com',
+      telefone: '(11) 99123-4567',
+      cpf: '234.567.890-11',
       tipo_perfil: 'Freelancer',
       especialidade: 'Hair Specialist & Maquiagem',
+      modalidade: 'Ambos',
       avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
       saldo: 1250.00,
       ganhosHoje: 150.00,
@@ -50,15 +59,19 @@ const defaultState = {
       id_usuario: 3,
       nome_completo: 'Studio Elegance Jardins',
       email: 'contato@studioelegance.com.br',
+      telefone: '(11) 3088-4422',
+      cnpj: '12.345.678/0001-90',
       tipo_perfil: 'Salao',
       avatar: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=150&auto=format&fit=crop&q=80',
       receitaPassivaMes: 850.00,
+      avaliacao: 4.9,
       totalEspacos: 4
     },
     admin: {
       id_usuario: 99,
       nome_completo: 'Administrador do Sistema',
       email: 'admin@aghatacris.com.br',
+      telefone: '(11) 99999-0000',
       tipo_perfil: 'Administrador',
       avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80'
     }
@@ -401,15 +414,62 @@ const defaultState = {
     { id_servico: 14, id_usuario: 104, nome: 'Botox Capilar & Reconstrução', descricao: 'Redução de volume, eliminação de frizz e brilho', preco: 160.00, duracao_minutos: 90 },
     { id_servico: 15, id_usuario: 104, nome: 'Escova Modelada com Babyliss', descricao: 'Ondas volumosas estilo capa de revista', preco: 90.00, duracao_minutos: 45 },
 
-    { id_servico: 16, id_usuario: 3, nome: 'Pacote Completo: Cabelo, Make & Unha', descricao: 'Experiência completa no salão com atendimento simultâneo de especialistas', preco: 290.00, duracao_minutos: 120 },
-    { id_servico: 17, id_usuario: 3, nome: 'Escova Progressiva Orgânica', descricao: 'Alisamento sem formol, fios maleáveis e brilho espelhado', preco: 200.00, duracao_minutos: 120 },
-    { id_servico: 18, id_usuario: 3, nome: 'Limpeza de Pele Profunda com Peeling', descricao: 'Higienização, extração de comedões e máscara de LED', preco: 180.00, duracao_minutos: 60 },
-    { id_servico: 19, id_usuario: 3, nome: 'Corte Feminino com Terapeuta Capilar', descricao: 'Análise do couro cabeludo, lavagem relaxante e corte', preco: 130.00, duracao_minutos: 60 },
+    { id_servico: 16, id_usuario: 3, nome: 'Cadeira de Corte & Lavatório', descricao: 'Estação completa com lavatório profissional, secador e iluminação LED (cobrança por hora)', preco: 35.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
+    { id_servico: 17, id_usuario: 3, nome: 'Maca de Estética & Design', descricao: 'Cabine privativa com maca ergonômica, lupa LED e esterilizador (cobrança por hora)', preco: 30.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
+    { id_servico: 18, id_usuario: 3, nome: 'Estação de Manicure & Pedicure VIP', descricao: 'Poltrona spa, mesa de gel com cabine UV/LED e apoio completo (cobrança por hora)', preco: 25.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
+    { id_servico: 19, id_usuario: 3, nome: 'Bancada de Maquiagem & Penteado', descricao: 'Espelho camarim profissional com luz neutra e suporte de pincéis (cobrança por hora)', preco: 28.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
 
-    { id_servico: 20, id_usuario: 4, nome: 'Produção Completa de Gala', descricao: 'Penteado exclusivo, maquiagem de alta definição e camarim VIP', preco: 380.00, duracao_minutos: 180 },
-    { id_servico: 21, id_usuario: 4, nome: 'Tratamento Reconstrutor Kérastase', descricao: 'Cronograma capilar intensivo com diagnóstico e vapor de ozônio', preco: 190.00, duracao_minutos: 60 },
-    { id_servico: 22, id_usuario: 4, nome: 'Manicure e Pedicure Express', descricao: 'Cuidado rápido e de alto padrão para sua rotina', preco: 90.00, duracao_minutos: 60 }
+    { id_servico: 20, id_usuario: 4, nome: 'Camarim VIP Maquiagem & Noivas', descricao: 'Espaço reservado com iluminação profissional para produções de gala (cobrança por hora)', preco: 45.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
+    { id_servico: 21, id_usuario: 4, nome: 'Cadeira Hair Stylist & Vapor de Ozônio', descricao: 'Estação premium para tratamentos capilares e coloração (cobrança por hora)', preco: 40.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' },
+    { id_servico: 22, id_usuario: 4, nome: 'Bancada Nail Designer Express', descricao: 'Bancada ergonômica equipada para alongamento em gel e fibra (cobrança por hora)', preco: 22.00, duracao_minutos: 60, tipo_cobranca: 'por_hora' }
   ],
+  // Avaliações locais (sincronizadas com backend - RF15, RF16, RF17, RF18)
+  avaliacoes: [
+    {
+      id_avaliacao: 1,
+      id_atendimento: 1001,
+      id_avaliador: 1,
+      id_avaliado: 2,
+      avaliador_nome: 'Isabela Santos',
+      papel_avaliador: 'Cliente',
+      papel_avaliado: 'Freelancer',
+      nota: 5,
+      tags: ['Pontual', 'Excelente acabamento', 'Simpática'],
+      comentario: 'Mariana foi maravilhosa! Chegou no horário e a maquiagem com penteado ficou impecável.',
+      liberada: true,
+      created_at: '2026-10-17 12:00:00'
+    },
+    {
+      id_avaliacao: 2,
+      id_atendimento: 1001,
+      id_avaliador: 2,
+      id_avaliado: 1,
+      avaliador_nome: 'Mariana Silva',
+      papel_avaliador: 'Freelancer',
+      papel_avaliado: 'Cliente',
+      nota: 5,
+      tags: ['Pontual', 'Educada', 'Comunicação clara'],
+      comentario: 'Cliente super pontual e atenciosa!',
+      liberada: true,
+      created_at: '2026-10-17 12:30:00'
+    },
+    {
+      id_avaliacao: 3,
+      id_atendimento: 1002,
+      id_avaliador: 1,
+      id_avaliado: 3,
+      avaliador_nome: 'Isabela Santos',
+      papel_avaliador: 'Cliente',
+      papel_avaliado: 'Salao',
+      nota: 5,
+      tags: ['Ambiente limpo', 'Boa estrutura', 'Atendimento cordial'],
+      comentario: 'Studio Elegance super limpo, confortável e bem localizado!',
+      liberada: true,
+      created_at: '2026-10-16 16:00:00'
+    }
+  ],
+  // Reembolsos do cliente (RF04)
+  reembolsos: [],
   // Filtros de busca no mapa
   filtros: {
     modalidade: 'todos',
@@ -581,12 +641,18 @@ class StateManager {
           if (u.saldo !== undefined) this.state.currentUser.saldo = parseFloat(u.saldo);
           if (u.ganhos_hoje !== undefined) this.state.currentUser.ganhosHoje = parseFloat(u.ganhos_hoje);
           if (u.receita_passiva_mes !== undefined) this.state.currentUser.receitaPassivaMes = parseFloat(u.receita_passiva_mes);
+          if (u.telefone) this.state.currentUser.telefone = u.telefone;
+          if (u.modalidade) this.state.currentUser.modalidade = u.modalidade;
+          if (u.avaliacao !== undefined) this.state.currentUser.avaliacao = parseFloat(u.avaliacao);
 
           const role = this.state.currentRole;
           if (this.state.rolesData[role]) {
             if (u.saldo !== undefined) this.state.rolesData[role].saldo = parseFloat(u.saldo);
             if (u.ganhos_hoje !== undefined) this.state.rolesData[role].ganhosHoje = parseFloat(u.ganhos_hoje);
             if (u.receita_passiva_mes !== undefined) this.state.rolesData[role].receitaPassivaMes = parseFloat(u.receita_passiva_mes);
+            if (u.telefone) this.state.rolesData[role].telefone = u.telefone;
+            if (u.modalidade) this.state.rolesData[role].modalidade = u.modalidade;
+            if (u.avaliacao !== undefined) this.state.rolesData[role].avaliacao = parseFloat(u.avaliacao);
           }
         }
       }
@@ -680,17 +746,36 @@ class StateManager {
     }
   }
 
-  async toggleEspacoStatus(id_espaco) {
+  async toggleEspacoStatus(id_espaco, options = {}) {
     const espaco = this.state.espacos.find(e => e.id_espaco === id_espaco);
     if (espaco) {
       espaco.status = espaco.status === 'Disponível' ? 'Reservado' : 'Disponível';
+      if (espaco.status === 'Reservado') {
+        const duracaoHoras = parseFloat(options.duracao_horas) || 1;
+        const precoHora = parseFloat(options.preco_hora_override || espaco.preco_hora || 0);
+        const servicoNome = options.servico_selecionado || espaco.tipo_espaco;
+        espaco.duracao_horas = duracaoHoras;
+        espaco.servico_selecionado = servicoNome;
+        espaco.valor_reserva_total = Math.round(precoHora * duracaoHoras * 100) / 100;
+
+        if (this.state.rolesData && this.state.rolesData.freelancer) {
+          this.state.rolesData.freelancer.reservaAtiva = {
+            id_espaco: espaco.id_espaco,
+            nome_salao: espaco.nome_salao,
+            servico_selecionado: servicoNome,
+            duracao_horas: duracaoHoras,
+            valor_total: espaco.valor_reserva_total,
+            tempoRestanteSegundos: 1800
+          };
+        }
+      }
       this.saveState();
 
       if (window.API) {
         try {
           const proId = (this.state.currentUser && this.state.currentUser.id_usuario) || 2;
           if (espaco.status === 'Reservado') {
-            await window.API.reserveEspaco(id_espaco, proId);
+            await window.API.reserveEspaco(id_espaco, proId, options);
           } else {
             await window.API.toggleEspacoStatus(id_espaco);
           }
@@ -701,29 +786,205 @@ class StateManager {
     }
   }
 
-  async finalizarAtendimentoAtual() {
-    const atual = this.state.atendimentos.find(a => a.status === 'Em Andamento');
-    if (atual) {
-      if (window.API) {
-        try {
-          const res = await window.API.updateAtendimentoStatus(atual.id_atendimento, 'Concluído');
-          if (res && res.atendimento) {
-            atual.status = 'Concluído';
-            atual.valor_liquido = res.atendimento.valor_liquido || atual.valor_liquido;
-            atual.taxa_plataforma = res.atendimento.taxa_plataforma || atual.taxa_plataforma;
-            atual.taxa_salao = res.atendimento.taxa_salao || atual.taxa_salao;
-          }
-        } catch (e) {
-          console.warn('Erro ao finalizar atendimento no backend:', e);
-          atual.status = 'Concluído';
-        }
-      } else {
-        atual.status = 'Concluído';
-      }
+  async finalizarAtendimentoAtual(servicosAdicionais = [], idAtendimentoAlvo = null) {
+    const atual = idAtendimentoAlvo
+      ? this.state.atendimentos.find(a => a.id_atendimento == idAtendimentoAlvo)
+      : this.state.atendimentos.find(a => a.status === 'Em Andamento');
 
-      await this.syncWithBackend();
-      this.saveState();
+    if (!atual) return null;
+
+    const extras = Array.isArray(servicosAdicionais) ? servicosAdicionais : [];
+    const valorExtras = extras.reduce((acc, item) => acc + (parseFloat(item.preco) || 0), 0);
+
+    if (window.API) {
+      try {
+        const res = await window.API.finalizarAtendimento(atual.id_atendimento, extras);
+        if (res && res.atendimento) {
+          Object.assign(atual, res.atendimento);
+          atual.status = 'Concluído';
+          atual.status_pagamento = res.atendimento.status_pagamento || 'Pendente';
+          await this.syncWithBackend();
+          this.saveState();
+          return atual;
+        }
+      } catch (e) {
+        console.warn('Erro ao finalizar atendimento no backend, aplicando fallback local:', e);
+      }
     }
+
+    // Fallback local
+    const novoTotal = Math.round((parseFloat(atual.valor_total || 0) + valorExtras) * 100) / 100;
+    const taxaPct = this.getTaxaPlataformaPercentual();
+    const taxaPlat = Math.round(novoTotal * (taxaPct / 100) * 100) / 100;
+    const taxaSalao = parseFloat(atual.taxa_salao || 0);
+    atual.valor_total = novoTotal;
+    atual.taxa_plataforma = taxaPlat;
+    atual.valor_liquido = Math.round((novoTotal - taxaSalao - taxaPlat) * 100) / 100;
+    if (extras.length > 0) {
+      atual.servico = `${atual.servico} + ${extras.map(e => e.nome).join(' + ')}`;
+      atual.servicos_adicionais_json = JSON.stringify(extras);
+    }
+    atual.status = 'Concluído';
+    atual.status_pagamento = 'Pendente';
+    atual.concluido_em = new Date().toISOString();
+    this.saveState();
+    return atual;
+  }
+
+  async pagarAtendimento(idAtendimento, metodoPagamento) {
+    const at = this.state.atendimentos.find(a => a.id_atendimento == idAtendimento);
+    if (!at) throw new Error('Atendimento não encontrado.');
+
+    if (window.API) {
+      try {
+        const res = await window.API.pagarAtendimento(idAtendimento, metodoPagamento);
+        if (res && res.atendimento) {
+          Object.assign(at, res.atendimento);
+          if (res.cliente_saldo_atualizado !== undefined) {
+            if (this.state.rolesData.cliente) this.state.rolesData.cliente.saldo = parseFloat(res.cliente_saldo_atualizado);
+            if (this.state.currentRole === 'cliente' && this.state.currentUser) {
+              this.state.currentUser.saldo = parseFloat(res.cliente_saldo_atualizado);
+            }
+          }
+          this.saveState();
+          return res;
+        }
+      } catch (e) {
+        if (e.message && e.message.includes('Saldo insuficiente')) throw e;
+        console.warn('Erro ao registrar pagamento no backend, usando fallback local:', e);
+      }
+    }
+
+    const total = parseFloat(at.valor_total || 0);
+    let cashback = 0;
+    const saldoCliente = parseFloat((this.state.rolesData.cliente && this.state.rolesData.cliente.saldo) || 0);
+
+    if (metodoPagamento === 'saldo_carteira') {
+      if (saldoCliente < total) {
+        throw new Error(`Saldo insuficiente na carteira (disponível: R$ ${saldoCliente.toFixed(2)}).`);
+      }
+      this.state.rolesData.cliente.saldo = Math.round((saldoCliente - total) * 100) / 100;
+    } else {
+      cashback = Math.round(total * 0.02 * 100) / 100;
+      this.state.rolesData.cliente.saldo = Math.round((saldoCliente + cashback) * 100) / 100;
+    }
+    if (this.state.currentRole === 'cliente' && this.state.currentUser) {
+      this.state.currentUser.saldo = this.state.rolesData.cliente.saldo;
+    }
+
+    at.status_pagamento = 'Pago';
+    at.metodo_pagamento = metodoPagamento;
+    this.saveState();
+    return { atendimento: at, cashback_gerado: cashback, cliente_saldo_atualizado: this.state.rolesData.cliente.saldo };
+  }
+
+  async solicitarReembolso({ id_atendimento, valor, destino, dados_destino = {} }) {
+    const idCliente = (this.state.rolesData.cliente && this.state.rolesData.cliente.id_usuario) || 1;
+    const at = this.state.atendimentos.find(a => a.id_atendimento == id_atendimento);
+    let resultData = null;
+
+    if (window.API) {
+      try {
+        resultData = await window.API.solicitarReembolso({
+          id_atendimento,
+          id_cliente: idCliente,
+          valor,
+          destino,
+          dados_destino
+        });
+      } catch (e) {
+        console.warn('Reembolso fallback local:', e);
+      }
+    }
+
+    if (resultData && resultData.cliente_saldo !== undefined) {
+      if (this.state.rolesData.cliente) this.state.rolesData.cliente.saldo = parseFloat(resultData.cliente_saldo);
+      if (this.state.currentRole === 'cliente' && this.state.currentUser) {
+        this.state.currentUser.saldo = parseFloat(resultData.cliente_saldo);
+      }
+    } else if (destino === 'saldo') {
+      const novoSaldo = Math.round(((this.state.rolesData.cliente.saldo || 0) + parseFloat(valor)) * 100) / 100;
+      this.state.rolesData.cliente.saldo = novoSaldo;
+      if (this.state.currentRole === 'cliente' && this.state.currentUser) {
+        this.state.currentUser.saldo = novoSaldo;
+      }
+    }
+
+    if (at) {
+      at.status_pagamento = 'Reembolsado';
+      at.reembolso_destino = destino;
+    }
+
+    this.state.reembolsos = this.state.reembolsos || [];
+    this.state.reembolsos.unshift({
+      id_reembolso: (resultData && resultData.reembolso && resultData.reembolso.id_reembolso) || Date.now(),
+      id_atendimento,
+      id_cliente: idCliente,
+      valor: parseFloat(valor),
+      destino,
+      dados_destino,
+      status: destino === 'saldo' ? 'Creditado em Saldo' : 'Processado',
+      created_at: new Date().toISOString()
+    });
+    this.saveState();
+    return resultData || { success: true };
+  }
+
+  async registrarAvaliacao({ id_atendimento, id_avaliador, id_avaliado, papel_avaliador, papel_avaliado, nota, tags = [], comentario = '' }) {
+    let res = null;
+    if (window.API) {
+      try {
+        res = await window.API.criarAvaliacao({
+          id_atendimento,
+          id_avaliador,
+          id_avaliado,
+          papel_avaliador,
+          papel_avaliado,
+          nota,
+          tags,
+          comentario
+        });
+      } catch (e) {
+        console.warn('Avaliação fallback local:', e);
+      }
+    }
+
+    this.state.avaliacoes = this.state.avaliacoes || [];
+    const avalObj = (res && res.avaliacao) || {
+      id_avaliacao: Date.now(),
+      id_atendimento,
+      id_avaliador,
+      id_avaliado,
+      papel_avaliador,
+      papel_avaliado,
+      avaliador_nome: (this.state.currentUser && this.state.currentUser.nome_completo) || 'Usuário',
+      nota: parseInt(nota, 10),
+      tags,
+      comentario,
+      liberada: false,
+      created_at: new Date().toISOString()
+    };
+
+    // Verificar regra cega local caso offline
+    if (!res) {
+      const contra = this.state.avaliacoes.find(
+        a => a.id_atendimento == id_atendimento && a.id_avaliador == id_avaliado && a.id_avaliado == id_avaliador
+      );
+      if (contra) {
+        avalObj.liberada = true;
+        contra.liberada = true;
+      }
+    }
+
+    const idx = this.state.avaliacoes.findIndex(
+      a => a.id_atendimento == id_atendimento && a.id_avaliador == id_avaliador && a.id_avaliado == id_avaliado
+    );
+    if (idx >= 0) this.state.avaliacoes[idx] = avalObj;
+    else this.state.avaliacoes.unshift(avalObj);
+
+    this.saveState();
+    if (window.API) this.syncWithBackend();
+    return res || { success: true, liberada: avalObj.liberada, avaliacao: avalObj };
   }
 
   async aceitarAtendimento(id_atendimento) {
@@ -806,16 +1067,19 @@ class StateManager {
     return (this.state.servicosOfertados || []).filter(s => s.id_usuario === id_usuario || s.id_usuario == id_usuario);
   }
 
-  async adicionarServico({ id_usuario, nome, descricao, preco, duracao_minutos, senha }) {
+  async adicionarServico({ id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha }) {
     if (!this.state.servicosOfertados) this.state.servicosOfertados = [];
     const proId = id_usuario || (this.state.currentUser && this.state.currentUser.id_usuario) || 2;
+    const isSalao = this.state.currentRole === 'salao';
+    const cobranca = tipo_cobranca || (isSalao ? 'por_hora' : 'fixo');
     const novo = {
       id_servico: Date.now(),
       id_usuario: proId,
       nome,
       descricao: descricao || '',
       preco: parseFloat(preco),
-      duracao_minutos: parseInt(duracao_minutos, 10) || 60
+      duracao_minutos: cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60),
+      tipo_cobranca: cobranca
     };
 
     if (window.API) {
@@ -826,10 +1090,12 @@ class StateManager {
           descricao,
           preco: novo.preco,
           duracao_minutos: novo.duracao_minutos,
+          tipo_cobranca: cobranca,
           senha
         });
         if (res && res.servico) {
           novo.id_servico = res.servico.id_servico;
+          novo.tipo_cobranca = res.servico.tipo_cobranca || cobranca;
         }
       } catch (e) {
         throw e;
@@ -841,19 +1107,59 @@ class StateManager {
     return novo;
   }
 
-  async removerServico(id_servico, id_usuario) {
+  async editarServico(id_servico, { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha }) {
     if (!this.state.servicosOfertados) {
       this.state.servicosOfertados = JSON.parse(JSON.stringify(defaultState.servicosOfertados || []));
     }
-    this.state.servicosOfertados = this.state.servicosOfertados.filter(s => s.id_servico !== id_servico && s.id_servico != id_servico);
-    this.saveState();
+    const proId = id_usuario || (this.state.currentUser && this.state.currentUser.id_usuario) || 2;
+    const isSalao = this.state.currentRole === 'salao';
+    const cobranca = tipo_cobranca || (isSalao ? 'por_hora' : 'fixo');
+
     if (window.API) {
       try {
-        await window.API.deleteServico(id_servico, id_usuario);
+        await window.API.updateServico(id_servico, {
+          id_usuario: proId,
+          nome,
+          descricao,
+          preco: parseFloat(preco),
+          duracao_minutos: cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60),
+          tipo_cobranca: cobranca,
+          senha
+        });
       } catch (e) {
+        // Se o serviço só existe no state local (não no banco), ignorar 404
+        if (!e.message || !e.message.includes('não encontrado')) {
+          throw e;
+        }
+      }
+    }
+
+    const alvo = this.state.servicosOfertados.find(s => s.id_servico == id_servico);
+    if (alvo) {
+      alvo.nome = nome;
+      alvo.descricao = descricao || '';
+      alvo.preco = parseFloat(preco);
+      alvo.duracao_minutos = cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60);
+      alvo.tipo_cobranca = cobranca;
+    }
+    this.saveState();
+    return alvo;
+  }
+
+  async removerServico(id_servico, id_usuario, senha) {
+    if (!this.state.servicosOfertados) {
+      this.state.servicosOfertados = JSON.parse(JSON.stringify(defaultState.servicosOfertados || []));
+    }
+    if (window.API) {
+      try {
+        await window.API.deleteServico(id_servico, id_usuario, senha);
+      } catch (e) {
+        if (e.message && e.message.includes('Senha incorreta')) throw e;
         console.warn('Erro ao remover serviço no backend:', e);
       }
     }
+    this.state.servicosOfertados = this.state.servicosOfertados.filter(s => s.id_servico !== id_servico && s.id_servico != id_servico);
+    this.saveState();
     return true;
   }
 

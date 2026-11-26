@@ -246,6 +246,9 @@ window.renderSalaoEspacosView = function() {
                   </div>
                   <div style="font-size: 0.75rem; color: var(--text-secondary);">
                     👤 <strong>Cliente atendido:</strong> ${at.cliente_nome || 'Isabela Santos'}
+                    <span class="badge badge-emerald" style="font-size: 0.65rem; padding: 1px 6px; margin-left: 4px;" title="Nota média da Cliente (RF17)">
+                      ⭐ ${parseFloat(at.cliente_avaliacao || 5.0).toFixed(1)}
+                    </span>
                   </div>
                 </div>
 
@@ -268,11 +271,15 @@ window.renderSalaoEspacosView = function() {
                   <button class="btn btn-ghost btn-sm" style="flex: 1; font-size: 0.75rem; padding: 4px;" onclick="UI.openReciboModal(${at.id_atendimento})">
                     📄 Recibo
                   </button>
-                  ${at.status !== 'Concluído' ? `
+                  ${at.status === 'Concluído' ? `
+                    <button class="btn btn-ghost btn-sm" style="color: var(--primary-teal); font-weight: 700; font-size: 0.75rem; padding: 4px;" onclick="UI.openAvaliacaoModal(${at.id_atendimento}, 'Salao')">
+                      ⭐ Avaliar Cliente
+                    </button>
+                  ` : `
                     <button class="btn btn-ghost btn-sm" style="color: var(--accent-coral); font-size: 0.75rem; padding: 4px;" onclick="window.confirmarCancelamentoAgenda(${at.id_atendimento})">
                       Liberar
                     </button>
-                  ` : ''}
+                  `}
                 </div>
               </div>
             </div>

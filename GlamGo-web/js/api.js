@@ -78,6 +78,21 @@ window.API = {
     });
   },
 
+  // RNF01: Troca segura de Telefone (via E-mail) ou E-mail (via WhatsApp/SMS)
+  async solicitarTrocaContato(userId, { tipo_alteracao, novo_valor, canal }) {
+    return this.request(`/usuarios/${userId}/solicitar-troca-contato`, {
+      method: 'POST',
+      body: JSON.stringify({ tipo_alteracao, novo_valor, canal })
+    });
+  },
+
+  async confirmarTrocaContato(userId, { tipo_alteracao, codigo, novo_valor }) {
+    return this.request(`/usuarios/${userId}/confirmar-troca-contato`, {
+      method: 'POST',
+      body: JSON.stringify({ tipo_alteracao, codigo, novo_valor })
+    });
+  },
+
   // Profissionais com cálculo geográfico Haversine (RF03, RF04, RNF01)
   async getNearbyProfessionals(params = {}) {
     const qs = new URLSearchParams(params).toString();
@@ -97,10 +112,15 @@ window.API = {
     });
   },
 
-  async reserveEspaco(idEspaco, idFreelancer) {
+  async reserveEspaco(idEspaco, idFreelancer, options = {}) {
     return this.request(`/espacos/${idEspaco}/reserva`, {
       method: 'PUT',
-      body: JSON.stringify({ id_freelancer: idFreelancer })
+      body: JSON.stringify({
+        id_freelancer: idFreelancer,
+        duracao_horas: options.duracao_horas || 1,
+        servico_selecionado: options.servico_selecionado || null,
+        preco_hora_override: options.preco_hora_override || null
+      })
     });
   },
 
@@ -130,12 +150,28 @@ window.API = {
     });
   },
 
+  // RF03: Finalizar serviço com serviços adicionais
+  async finalizarAtendimento(idAtendimento, servicos_adicionais = []) {
+    return this.request(`/atendimentos/${idAtendimento}/finalizar`, {
+      method: 'PUT',
+      body: JSON.stringify({ servicos_adicionais })
+    });
+  },
+
+  // RF05: Pagamento pós-atendimento pelo cliente
+  async pagarAtendimento(idAtendimento, metodo_pagamento) {
+    return this.request(`/atendimentos/${idAtendimento}/pagar`, {
+      method: 'POST',
+      body: JSON.stringify({ metodo_pagamento })
+    });
+  },
+
   // Horários ocupados para validação de conflito de agendamento
   async getHorariosOcupados(idFreelancer, data) {
     return this.request(`/agendamentos/ocupados?id_freelancer=${idFreelancer}&data=${data}`);
   },
 
-  // Serviços Ofertados (Freelancer & Salão)
+  // Serviços Ofertados (Freelancer & Salão - RF02, RF13)
   async listServicos(idUsuario) {
     const qs = idUsuario ? `?id_usuario=${idUsuario}` : '';
     return this.request(`/servicos${qs}`);
@@ -148,14 +184,21 @@ window.API = {
     });
   },
 
-  async deleteServico(idServico, idUsuario) {
+  async updateServico(idServico, servicoData) {
     return this.request(`/servicos/${idServico}`, {
-      method: 'DELETE',
-      body: JSON.stringify({ id_usuario: idUsuario })
+      method: 'PUT',
+      body: JSON.stringify(servicoData)
     });
   },
 
-  // Formas de Pagamento
+  async deleteServico(idServico, idUsuario, senha) {
+    return this.request(`/servicos/${idServico}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ id_usuario: idUsuario, senha })
+    });
+  },
+
+  // Formas de Pagamento (RF12)
   async getPagamentos(idUsuario) {
     return this.request(`/pagamentos?id_usuario=${idUsuario}`);
   },
@@ -164,6 +207,48 @@ window.API = {
     return this.request('/pagamentos', {
       method: 'POST',
       body: JSON.stringify(pagamentoData)
+    });
+  },
+
+  async deletePagamento(idPagamento, idUsuario) {
+    return this.request(`/pagamentos/${idPagamento}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ id_usuario: idUsuario })
+    });
+  },
+
+  // Reembolsos (RF04)
+  async listReembolsos(idCliente) {
+    return this.request(`/reembolsos?id_cliente=${idCliente}`);
+  },
+
+  async solicitarReembolso(dados) {
+    return this.request('/reembolsos', {
+      method: 'POST',
+      body: JSON.stringify(dados)
+    });
+  },
+
+  // Avaliações Bidirecionais & Avaliação Cega (RF15, RF16, RF17, RF18)
+  async criarAvaliacao(dados) {
+    return this.request('/avaliacoes', {
+      method: 'POST',
+      body: JSON.stringify(dados)
+    });
+  },
+
+  async getAvaliacoesUsuario(idUsuario) {
+    return this.request(`/avaliacoes/usuario/${idUsuario}`);
+  },
+
+  async getAvaliacoesAtendimento(idAtendimento, viewerId) {
+    const qs = viewerId ? `?viewer_id=${viewerId}` : '';
+    return this.request(`/avaliacoes/atendimento/${idAtendimento}${qs}`);
+  },
+
+  async simular24hAvaliacao(idAtendimento) {
+    return this.request(`/avaliacoes/atendimento/${idAtendimento}/simular-24h`, {
+      method: 'POST'
     });
   },
 

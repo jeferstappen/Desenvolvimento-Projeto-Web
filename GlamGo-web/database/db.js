@@ -31,6 +31,9 @@ class DatabaseConnection {
         this.db.exec(schemaSql);
       }
 
+      // Executar migrações incrementais seguras em bancos existentes
+      this.runMigrations();
+
       // Verificar se tabela usuario possui dados, se não, aplicar seed
       const userCount = this.db.prepare('SELECT COUNT(*) AS count FROM usuario').get();
       if (!userCount || userCount.count === 0) {
@@ -40,9 +43,97 @@ class DatabaseConnection {
           console.log('✅ Banco de dados relacional inicializado com dados de seed com sucesso.');
         }
       }
+
+      // Garantir dados iniciais de telefone, saldo cliente e avaliações seed em bancos já existentes
+      this.seedMissingEnhancements();
     } catch (err) {
       console.error('❌ Erro ao inicializar o banco de dados:', err);
       throw err;
+    }
+  }
+
+  runMigrations() {
+    const ensureColumn = (table, colName, colDef) => {
+      const cols = this.db.prepare(`PRAGMA table_info(${table})`).all();
+      if (!cols.some(c => c.name === colName)) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${colName} ${colDef};`);
+      }
+    };
+
+    // RF01: Duração em horas e valor total na reserva de espaço
+    ensureColumn('espaco', 'duracao_horas', 'REAL DEFAULT 1.0');
+    ensureColumn('espaco', 'valor_reserva_total', 'DECIMAL(10, 2) DEFAULT 0.00');
+    ensureColumn('espaco', 'servico_selecionado', 'VARCHAR(150) NULL');
+
+    // RF02: Tipo de cobrança por hora para Salão Parceiro
+    ensureColumn('servico_ofertado', 'tipo_cobranca', "VARCHAR(30) DEFAULT 'fixo'");
+
+    // RF03, RF04, RF05, RF15, RF18: Pagamento, conclusão e vínculo de salão
+    ensureColumn('atendimento', 'id_salao', 'INTEGER NULL');
+    ensureColumn('atendimento', 'status_pagamento', "VARCHAR(50) DEFAULT 'Pendente'");
+    ensureColumn('atendimento', 'metodo_pagamento', 'VARCHAR(50) NULL');
+    ensureColumn('atendimento', 'concluido_em', 'TIMESTAMP NULL');
+
+    // RNF01: Telefone em todos os perfis
+    ensureColumn('usuario', 'telefone', 'VARCHAR(20) NULL');
+    ensureColumn('usuario', 'cpf', 'VARCHAR(14) NULL');
+    ensureColumn('usuario', 'cnpj', 'VARCHAR(18) NULL');
+
+    // Marcar serviços existentes de salões como cobrança por hora (RF02)
+    this.db.exec(`
+      UPDATE servico_ofertado
+      SET tipo_cobranca = 'por_hora'
+      WHERE id_usuario IN (SELECT id_usuario FROM usuario WHERE tipo_perfil = 'Salao')
+        AND (tipo_cobranca IS NULL OR tipo_cobranca = 'fixo');
+    `);
+  }
+
+  seedMissingEnhancements() {
+    // Popular telefones padrão nos usuários seed se ausentes (RNF01)
+    this.db.exec(`
+      UPDATE usuario SET telefone = '(11) 98765-4321' WHERE id_usuario = 1 AND (telefone IS NULL OR telefone = '');
+      UPDATE usuario SET telefone = '(11) 99123-4567', cpf = COALESCE(cpf, '234.567.890-11') WHERE id_usuario = 2 AND (telefone IS NULL OR telefone = '');
+      UPDATE usuario SET telefone = '(11) 3088-4422', cnpj = COALESCE(cnpj, '12.345.678/0001-90') WHERE id_usuario = 3 AND (telefone IS NULL OR telefone = '');
+      UPDATE usuario SET telefone = '(11) 3255-9910', cnpj = COALESCE(cnpj, '98.765.432/0001-10') WHERE id_usuario = 4 AND (telefone IS NULL OR telefone = '');
+      UPDATE usuario SET telefone = '(11) 99999-0000' WHERE id_usuario = 99 AND (telefone IS NULL OR telefone = '');
+      UPDATE usuario SET saldo = 85.00 WHERE id_usuario = 1 AND saldo = 0;
+      UPDATE atendimento SET status_pagamento = 'Pago', metodo_pagamento = 'cartao_credito', concluido_em = datetime('now', '-48 hours'), id_salao = 3
+        WHERE id_atendimento IN (1002, 1003, 1004) AND concluido_em IS NULL;
+    `);
+
+    // Popular avaliações públicas iniciais liberadas (RF15, RF16, RF17, RF18)
+    const avalCount = this.db.prepare('SELECT COUNT(*) AS count FROM avaliacao').get();
+    if (avalCount && avalCount.count === 0) {
+      const hasAtend1002 = this.db.prepare('SELECT id_atendimento FROM atendimento WHERE id_atendimento = 1002').get();
+      const hasAtend1003 = this.db.prepare('SELECT id_atendimento FROM atendimento WHERE id_atendimento = 1003').get();
+      const hasAtend1004 = this.db.prepare('SELECT id_atendimento FROM atendimento WHERE id_atendimento = 1004').get();
+
+      if (hasAtend1002) {
+        this.db.exec(`
+          INSERT OR IGNORE INTO avaliacao (id_atendimento, id_avaliador, id_avaliado, papel_avaliador, papel_avaliado, nota, tags_json, comentario, liberada, created_at)
+          VALUES
+          (1002, 1, 2, 'Cliente', 'Freelancer', 5, '["Pontual","Excelente acabamento","Simpática"]', 'Mariana foi maravilhosa! Chegou no horário e o corte com escova ficou impecável.', 1, datetime('now', '-48 hours')),
+          (1002, 2, 1, 'Freelancer', 'Cliente', 5, '["Pontual","Educada","Comunicação clara"]', 'Cliente super pontual e educada, atendimento excelente.', 1, datetime('now', '-47 hours')),
+          (1002, 1, 3, 'Cliente', 'Salao', 5, '["Ambiente limpo","Boa estrutura","Atendimento cordial"]', 'Studio Elegance super limpo, confortável e muito bem equipado!', 1, datetime('now', '-48 hours')),
+          (1002, 3, 1, 'Salao', 'Cliente', 5, '["Pontual","Respeitou normas do salão","Educada"]', 'Excelente postura no espaço do salão.', 1, datetime('now', '-47 hours'));
+        `);
+      }
+      if (hasAtend1003) {
+        this.db.exec(`
+          INSERT OR IGNORE INTO avaliacao (id_atendimento, id_avaliador, id_avaliado, papel_avaliador, papel_avaliado, nota, tags_json, comentario, liberada, created_at)
+          VALUES
+          (1003, 1, 103, 'Cliente', 'Freelancer', 5, '["Higienização impecável","Excelente acabamento"]', 'Unhas perfeitas, acabamento incrível e durou semanas!', 1, datetime('now', '-72 hours')),
+          (1003, 103, 1, 'Freelancer', 'Cliente', 5, '["Pontual","Educada"]', 'Ótima cliente!', 1, datetime('now', '-71 hours'));
+        `);
+      }
+      if (hasAtend1004) {
+        this.db.exec(`
+          INSERT OR IGNORE INTO avaliacao (id_atendimento, id_avaliador, id_avaliado, papel_avaliador, papel_avaliado, nota, tags_json, comentario, liberada, created_at)
+          VALUES
+          (1004, 1, 101, 'Cliente', 'Freelancer', 5, '["Pontual","Superou expectativas"]', 'Limpeza de pele super cuidadosa e relaxante, recomendo muito!', 1, datetime('now', '-96 hours')),
+          (1004, 101, 1, 'Freelancer', 'Cliente', 5, '["Pontual","Comunicação clara"]', 'Cliente exemplar!', 1, datetime('now', '-95 hours'));
+        `);
+      }
     }
   }
 

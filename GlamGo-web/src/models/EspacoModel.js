@@ -97,22 +97,31 @@ class EspacoModel {
   }
 
   /**
-   * Freelancer reserva um espaço em salão parceiro (RF09)
+   * Freelancer reserva um espaço em salão parceiro (RF01, RF09)
+   * Permite selecionar qual serviço/espaço do Salão Parceiro e por quanto tempo (em horas).
    */
-  static reserve(id_espaco, id_freelancer) {
+  static reserve(id_espaco, id_freelancer, options = {}) {
     const espaco = this.findById(id_espaco);
     if (!espaco) throw new Error('Espaço não encontrado');
     if (espaco.status === 'Reservado' && espaco.id_freelancer_reserva !== id_freelancer) {
       throw new Error('Espaço já se encontra reservado por outro profissional');
     }
 
+    const duracaoHoras = Math.max(0.5, parseFloat(options.duracao_horas) || 1.0);
+    const servicoSelecionado = options.servico_selecionado || espaco.tipo_espaco;
+    const precoHoraBase = parseFloat(options.preco_hora_override || espaco.preco_hora || 0);
+    const valorReservaTotal = Math.round(precoHoraBase * duracaoHoras * 100) / 100;
+
     db.run(`
       UPDATE espaco 
       SET status = 'Reservado', 
           id_freelancer_reserva = ?,
-          tempo_reserva_segundos = 1800
+          tempo_reserva_segundos = 1800,
+          duracao_horas = ?,
+          valor_reserva_total = ?,
+          servico_selecionado = ?
       WHERE id_espaco = ?
-    `, [id_freelancer, id_espaco]);
+    `, [id_freelancer, duracaoHoras, valorReservaTotal, servicoSelecionado, id_espaco]);
 
     return this.findById(id_espaco);
   }

@@ -63,10 +63,13 @@ class PagamentoModel {
   }
 
   static delete(id, id_usuario) {
-    return db.run(
-      'DELETE FROM forma_pagamento_usuario WHERE id_pagamento = ? AND id_usuario = ?',
-      [id, id_usuario]
-    );
+    if (id_usuario) {
+      return db.run(
+        'DELETE FROM forma_pagamento_usuario WHERE id_pagamento = ? AND id_usuario = ?',
+        [id, id_usuario]
+      );
+    }
+    return db.run('DELETE FROM forma_pagamento_usuario WHERE id_pagamento = ?', [id]);
   }
 }
 

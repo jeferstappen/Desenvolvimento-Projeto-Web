@@ -11,6 +11,8 @@ const {
   AtendimentoController,
   ServicoController,
   PagamentoController,
+  ReembolsoController,
+  AvaliacaoController,
   AdminController
 } = require('../controllers/apiControllers');
 
@@ -137,6 +139,20 @@ async function handleApiRequest(req, res) {
       return true;
     }
 
+    const userSolicitarTrocaMatch = pathname.match(/^\/api\/usuarios\/(\d+)\/solicitar-troca-contato$/);
+    if (userSolicitarTrocaMatch && method === 'POST') {
+      req.params.id = parseInt(userSolicitarTrocaMatch[1]);
+      await UsuarioController.solicitarTrocaContato(req, res);
+      return true;
+    }
+
+    const userConfirmarTrocaMatch = pathname.match(/^\/api\/usuarios\/(\d+)\/confirmar-troca-contato$/);
+    if (userConfirmarTrocaMatch && method === 'POST') {
+      req.params.id = parseInt(userConfirmarTrocaMatch[1]);
+      await UsuarioController.confirmarTrocaContato(req, res);
+      return true;
+    }
+
     const userDetailMatch = pathname.match(/^\/api\/usuarios\/(\d+)$/);
     if (userDetailMatch && method === 'GET') {
       req.params.id = parseInt(userDetailMatch[1]);
@@ -211,6 +227,20 @@ async function handleApiRequest(req, res) {
       return true;
     }
 
+    const atendimentoFinalizarMatch = pathname.match(/^\/api\/atendimentos\/(\d+)\/finalizar$/);
+    if (atendimentoFinalizarMatch && (method === 'PUT' || method === 'POST')) {
+      req.params.id = parseInt(atendimentoFinalizarMatch[1]);
+      await AtendimentoController.finalizar(req, res);
+      return true;
+    }
+
+    const atendimentoPagarMatch = pathname.match(/^\/api\/atendimentos\/(\d+)\/pagar$/);
+    if (atendimentoPagarMatch && (method === 'POST' || method === 'PUT')) {
+      req.params.id = parseInt(atendimentoPagarMatch[1]);
+      await AtendimentoController.pagar(req, res);
+      return true;
+    }
+
     const atendimentoDetailMatch = pathname.match(/^\/api\/atendimentos\/(\d+)$/);
     if (atendimentoDetailMatch && method === 'GET') {
       req.params.id = parseInt(atendimentoDetailMatch[1]);
@@ -219,7 +249,7 @@ async function handleApiRequest(req, res) {
     }
 
     // -------------------------------------------------------------
-    // Serviços Ofertados (Freelancer & Salão)
+    // Serviços Ofertados (Freelancer & Salão - RF02, RF13)
     // -------------------------------------------------------------
     if (pathname === '/api/servicos' && method === 'GET') {
       await ServicoController.list(req, res);
@@ -231,14 +261,20 @@ async function handleApiRequest(req, res) {
     }
 
     const servicoDetailMatch = pathname.match(/^\/api\/servicos\/(\d+)$/);
-    if (servicoDetailMatch && method === 'DELETE') {
+    if (servicoDetailMatch) {
       req.params.id = parseInt(servicoDetailMatch[1]);
-      await ServicoController.delete(req, res);
-      return true;
+      if (method === 'PUT') {
+        await ServicoController.update(req, res);
+        return true;
+      }
+      if (method === 'DELETE') {
+        await ServicoController.delete(req, res);
+        return true;
+      }
     }
 
     // -------------------------------------------------------------
-    // Formas de Pagamento (Cliente, Freelancer, Salão)
+    // Formas de Pagamento (Cliente, Freelancer, Salão - RF12)
     // -------------------------------------------------------------
     if (pathname === '/api/pagamentos' && method === 'GET') {
       await PagamentoController.getByUsuario(req, res);
@@ -246,6 +282,54 @@ async function handleApiRequest(req, res) {
     }
     if (pathname === '/api/pagamentos' && method === 'POST') {
       await PagamentoController.save(req, res);
+      return true;
+    }
+
+    const pagamentoDetailMatch = pathname.match(/^\/api\/pagamentos\/(\d+)$/);
+    if (pagamentoDetailMatch && method === 'DELETE') {
+      req.params.id = parseInt(pagamentoDetailMatch[1]);
+      await PagamentoController.delete(req, res);
+      return true;
+    }
+
+    // -------------------------------------------------------------
+    // Reembolsos (RF04)
+    // -------------------------------------------------------------
+    if (pathname === '/api/reembolsos' && method === 'GET') {
+      await ReembolsoController.list(req, res);
+      return true;
+    }
+    if (pathname === '/api/reembolsos' && method === 'POST') {
+      await ReembolsoController.create(req, res);
+      return true;
+    }
+
+    // -------------------------------------------------------------
+    // Avaliações Bidirecionais & Avaliação Cega (RF15, RF16, RF17, RF18)
+    // -------------------------------------------------------------
+    if (pathname === '/api/avaliacoes' && method === 'POST') {
+      await AvaliacaoController.create(req, res);
+      return true;
+    }
+
+    const avalUsuarioMatch = pathname.match(/^\/api\/avaliacoes\/usuario\/(\d+)$/);
+    if (avalUsuarioMatch && method === 'GET') {
+      req.params.id = parseInt(avalUsuarioMatch[1]);
+      await AvaliacaoController.getByUsuario(req, res);
+      return true;
+    }
+
+    const avalSimular24hMatch = pathname.match(/^\/api\/avaliacoes\/atendimento\/(\d+)\/simular-24h$/);
+    if (avalSimular24hMatch && method === 'POST') {
+      req.params.id = parseInt(avalSimular24hMatch[1]);
+      await AvaliacaoController.simular24h(req, res);
+      return true;
+    }
+
+    const avalAtendMatch = pathname.match(/^\/api\/avaliacoes\/atendimento\/(\d+)$/);
+    if (avalAtendMatch && method === 'GET') {
+      req.params.id = parseInt(avalAtendMatch[1]);
+      await AvaliacaoController.getByAtendimento(req, res);
       return true;
     }
 

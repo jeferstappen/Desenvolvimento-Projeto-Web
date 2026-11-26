@@ -106,6 +106,31 @@ window.renderClienteHomeView = function() {
       <!-- Bottom Sheet with Nearby Pros & Salons -->
       <div class="map-bottom-sheet">
         <div class="modal-handle" style="margin-bottom: 8px;"></div>
+
+        ${(() => {
+          const currentClientId = (state.currentUser && state.currentUser.id_usuario) || (state.rolesData && state.rolesData.cliente && state.rolesData.cliente.id_usuario) || 1;
+          const pendentesPgto = (state.atendimentos || []).filter(a =>
+            a.status === 'Concluído' &&
+            a.status_pagamento === 'Pendente' &&
+            (!a.id_cliente || a.id_cliente == currentClientId)
+          );
+          if (pendentesPgto.length === 0) return '';
+          const atPg = pendentesPgto[0];
+          return `
+            <div style="background: linear-gradient(135deg, #0F766E, #059669); color: white; border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 14px; box-shadow: var(--shadow-md);">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                <div>
+                  <div style="font-size: 0.68rem; text-transform: uppercase; font-weight: 700; opacity: 0.9;">💳 Serviço Concluído • Pagamento Pendente</div>
+                  <div style="font-size: 0.9rem; font-weight: 800; margin-top: 2px;">${atPg.servico}</div>
+                  <div style="font-size: 0.75rem; opacity: 0.9;">Total: <strong>R$ ${parseFloat(atPg.valor_total || 0).toFixed(2)}</strong> • ${atPg.freelancer_nome}</div>
+                </div>
+                <button class="btn btn-sm" style="background: white; color: #0F766E; font-weight: 800; white-space: nowrap;" onclick="UI.openPagamentoAtendimentoModal(${atPg.id_atendimento})">
+                  Pagar Agora
+                </button>
+              </div>
+            </div>
+          `;
+        })()}
         
         ${modalidade === 'salao' ? `
           <!-- Visão Focada em Salões Parceiros -->

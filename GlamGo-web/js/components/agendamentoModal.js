@@ -24,47 +24,64 @@ window._agendamentoState = {
 window.UI.openGerenciarServicosModal = function() {
   const state = window.appState.getState();
   const role = state.currentRole;
+  const isSalao = role === 'salao';
   const user = state.currentUser || (state.rolesData && state.rolesData[role]) || {};
   const userId = user.id_usuario || (role === 'freelancer' ? 2 : 3);
 
   const meusServicos = window.appState.getServicosByUsuario(userId);
 
   const html = `
-    <div style="max-height: 80vh; overflow-y: auto; padding-right: 2px;">
+    <div style="max-height: 82vh; overflow-y: auto; padding-right: 2px;">
       <!-- Header do Modal -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;">
         <div>
           <div class="badge badge-teal" style="margin-bottom: 4px;">
-            ${role === 'salao' ? '🏢 Salão Parceiro' : '💇‍♀️ Freelancer Autônoma'}
+            ${isSalao ? '🏢 Salão Parceiro • Cobrança por Hora' : '💇‍♀️ Freelancer Autônoma'}
           </div>
           <h3 class="modal-title" style="margin: 0;">Serviços Ofertados</h3>
-          <p class="text-xs text-muted" style="margin-top: 2px;">Gerencie os procedimentos disponíveis para agendamento pelos clientes.</p>
+          <p class="text-xs text-muted" style="margin-top: 2px;">
+            ${isSalao
+              ? 'Cadastre, edite ou exclua serviços cobrados por hora (R$/h) para locação.'
+              : 'Cadastre, edite ou exclua seus procedimentos ofertados.'}
+          </p>
         </div>
         <button class="btn-ghost" style="padding: 4px;" onclick="UI.closeModal()">✕</button>
       </div>
 
-      <!-- Lista de Serviços Cadastrados -->
+      <!-- Lista de Serviços Cadastrados (RF13: Editar e Excluir com senha) -->
       <div style="margin-bottom: 18px;">
         <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">
           Seus Serviços Ativos (${meusServicos.length})
         </div>
 
         <div id="lista-meus-servicos" style="display: flex; flex-direction: column; gap: 8px;">
-          ${meusServicos.map(s => `
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-light); padding: 12px; border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow-xs);">
-              <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                <strong style="font-size: 0.9rem; color: var(--text-primary); display: block;">${s.nome}</strong>
-                ${s.descricao ? `<div class="text-xs text-secondary" style="margin: 2px 0;">${s.descricao}</div>` : ''}
-                <div style="display: flex; gap: 8px; align-items: center; font-size: 0.75rem; margin-top: 4px;">
-                  <span class="badge badge-emerald" style="font-size: 0.7rem; font-weight: 700;">R$ ${parseFloat(s.preco).toFixed(2)}</span>
-                  <span class="badge badge-teal" style="font-size: 0.7rem;">⏱️ ${s.duracao_minutos} min</span>
+          ${meusServicos.map(s => {
+            const porHora = isSalao || s.tipo_cobranca === 'por_hora';
+            return `
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-light); padding: 12px; border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow-xs);">
+                <div style="flex: 1; min-width: 0; padding-right: 8px;">
+                  <strong style="font-size: 0.9rem; color: var(--text-primary); display: block;">${s.nome}</strong>
+                  ${s.descricao ? `<div class="text-xs text-secondary" style="margin: 2px 0;">${s.descricao}</div>` : ''}
+                  <div style="display: flex; gap: 8px; align-items: center; font-size: 0.75rem; margin-top: 4px; flex-wrap: wrap;">
+                    <span class="badge badge-emerald" style="font-size: 0.7rem; font-weight: 700;">
+                      R$ ${parseFloat(s.preco).toFixed(2)}${porHora ? '/hora' : ''}
+                    </span>
+                    <span class="badge badge-teal" style="font-size: 0.7rem;">
+                      ${porHora ? '⏱️ Cobrado por hora' : `⏱️ ${s.duracao_minutos} min`}
+                    </span>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 2px; flex-shrink: 0;">
+                  <button class="btn-ghost" style="color: var(--primary-teal); padding: 6px;" title="Editar serviço" onclick="window.abrirEditarServicoModal(${s.id_servico}, ${userId})">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                  </button>
+                  <button class="btn-ghost" style="color: #EF4444; padding: 6px;" title="Remover serviço" onclick="window.confirmarRemocaoServico(${s.id_servico}, ${userId})">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                  </button>
                 </div>
               </div>
-              <button class="btn-ghost" style="color: #EF4444; padding: 6px;" title="Remover serviço" onclick="window.confirmarRemocaoServico(${s.id_servico}, ${userId})">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-              </button>
-            </div>
-          `).join('')}
+            `;
+          }).join('')}
 
           ${meusServicos.length === 0 ? `
             <div class="text-center text-xs text-muted" style="padding: 16px; background: var(--bg-subtle); border-radius: var(--radius-sm);">
@@ -78,43 +95,55 @@ window.UI.openGerenciarServicosModal = function() {
       <div class="surface-card" style="padding: 16px; border: 1.5px solid var(--primary-teal-soft); margin-bottom: 16px;">
         <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 12px;">
           <div style="width: 24px; height: 24px; background: var(--primary-teal); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.8rem;">+</div>
-          <strong class="text-sm font-bold text-primary">Cadastrar Novo Procedimento</strong>
+          <strong class="text-sm font-bold text-primary">Cadastrar Novo ${isSalao ? 'Serviço por Hora' : 'Procedimento'}</strong>
         </div>
 
         <form id="form-novo-servico" onsubmit="event.preventDefault(); window.iniciarSalvarServicoComSenha();">
           <div class="form-group" style="margin-bottom: 10px;">
-            <label class="form-label">Nome do Serviço / Procedimento</label>
-            <input type="text" id="novo-servico-nome" placeholder="Ex: Chapinha & Escova Modeladora" required />
+            <label class="form-label">Nome do Serviço / ${isSalao ? 'Infraestrutura' : 'Procedimento'}</label>
+            <input type="text" id="novo-servico-nome" placeholder="${isSalao ? 'Ex: Cadeira de Corte + Lavatório' : 'Ex: Chapinha & Escova Modeladora'}" required />
           </div>
 
           <div class="form-group" style="margin-bottom: 10px;">
             <label class="form-label">Descrição Detalhada</label>
-            <textarea id="novo-servico-desc" rows="2" placeholder="Descreva os materiais utilizados e detalhes do procedimento..." style="width: 100%; padding: 8px 10px; border-radius: var(--radius-xs); border: 1px solid var(--border-light); font-size: 0.85rem; font-family: inherit; resize: vertical;"></textarea>
+            <textarea id="novo-servico-desc" rows="2" placeholder="Descreva os materiais e diferenciais inclusos..." style="width: 100%; padding: 8px 10px; border-radius: var(--radius-xs); border: 1px solid var(--border-light); font-size: 0.85rem; font-family: inherit; resize: vertical;"></textarea>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
-            <div class="form-group" style="margin: 0;">
-              <label class="form-label">Preço (R$)</label>
-              <input type="number" step="0.50" id="novo-servico-preco" placeholder="Ex: 80.00" required />
+          ${isSalao ? `
+            <!-- RF02: Salão Parceiro cobra por hora em vez de selecionar tempo fixo -->
+            <div class="form-group" style="margin-bottom: 14px;">
+              <label class="form-label">Valor por Hora (<span style="color: #16A34A; font-weight: 800;">R$/hora</span>)</label>
+              <input type="number" step="0.50" min="1" id="novo-servico-preco" placeholder="Ex: 35.00" required />
+              <input type="hidden" id="novo-servico-duracao" value="60" />
+              <p class="text-xs text-muted" style="margin: 5px 0 0 0;">
+                ⏱️ Cobrança fracionada por hora: a freelancer escolherá por quanto tempo utilizará o serviço.
+              </p>
             </div>
+          ` : `
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label">Preço (R$)</label>
+                <input type="number" step="0.50" min="1" id="novo-servico-preco" placeholder="Ex: 80.00" required />
+              </div>
 
-            <div class="form-group" style="margin: 0;">
-              <label class="form-label">Duração Estimada</label>
-              <select id="novo-servico-duracao" class="form-input" style="width: 100%; padding: 10px; border-radius: var(--radius-xs); border: 1px solid var(--border-light); background: var(--bg-surface); font-size: 0.85rem;">
-                <option value="30">30 minutos</option>
-                <option value="45">45 minutos</option>
-                <option value="60" selected>1 hora (60 min)</option>
-                <option value="90">1h 30min (90 min)</option>
-                <option value="120">2 horas (120 min)</option>
-                <option value="150">2h 30min (150 min)</option>
-                <option value="180">3 horas (180 min)</option>
-              </select>
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label">Duração Estimada</label>
+                <select id="novo-servico-duracao" class="form-input" style="width: 100%; padding: 10px; border-radius: var(--radius-xs); border: 1px solid var(--border-light); background: var(--bg-surface); font-size: 0.85rem;">
+                  <option value="30">30 minutos</option>
+                  <option value="45">45 minutos</option>
+                  <option value="60" selected>1 hora (60 min)</option>
+                  <option value="90">1h 30min (90 min)</option>
+                  <option value="120">2 horas (120 min)</option>
+                  <option value="150">2h 30min (150 min)</option>
+                  <option value="180">3 horas (180 min)</option>
+                </select>
+              </div>
             </div>
-          </div>
+          `}
 
           <div style="background: rgba(13,148,136,0.08); padding: 10px; border-radius: var(--radius-xs); margin-bottom: 14px; font-size: 0.75rem; color: var(--text-secondary); display: flex; gap: 8px; align-items: center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-teal)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            <span>Por segurança, sua senha cadastrada será solicitada no próximo passo para autorizar a publicação do serviço.</span>
+            <span>Por segurança (RF13), sua senha cadastrada será solicitada para validar a criação, edição ou exclusão.</span>
           </div>
 
           <button type="submit" class="btn btn-emerald">
@@ -130,6 +159,155 @@ window.UI.openGerenciarServicosModal = function() {
   `;
 
   UI.openModal(html);
+};
+
+// =========================================================================
+// RF13: Modal de Edição de Serviço Ofertado com Confirmação de Senha
+// =========================================================================
+window.abrirEditarServicoModal = function(servicoId, userId) {
+  const state = window.appState.getState();
+  const isSalao = state.currentRole === 'salao';
+  const servicos = window.appState.getServicosByUsuario(userId);
+  const s = servicos.find(item => item.id_servico == servicoId);
+  if (!s) return;
+
+  const porHora = isSalao || s.tipo_cobranca === 'por_hora';
+
+  UI.openModal(`
+    <div style="text-align: left;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">RF13 • Edição Segura</span>
+          <h3 class="modal-title" style="margin: 4px 0 0 0;">Editar Serviço Ofertado</h3>
+        </div>
+        <button class="btn-ghost" onclick="UI.openGerenciarServicosModal()">✕</button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); window.iniciarEditarServicoComSenha(${s.id_servico}, ${userId});">
+        <div class="form-group">
+          <label class="form-label">Nome do Serviço</label>
+          <input type="text" id="edit-servico-nome" value="${(s.nome || '').replace(/"/g, '&quot;')}" required />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Descrição</label>
+          <textarea id="edit-servico-desc" rows="2" style="width:100%;padding:8px 10px;border-radius:var(--radius-xs);border:1px solid var(--border-light);font-size:0.85rem;font-family:inherit;">${s.descricao || ''}</textarea>
+        </div>
+
+        ${porHora ? `
+          <div class="form-group">
+            <label class="form-label">Valor por Hora (R$/hora)</label>
+            <input type="number" step="0.50" min="1" id="edit-servico-preco" value="${parseFloat(s.preco).toFixed(2)}" required />
+            <input type="hidden" id="edit-servico-duracao" value="60" />
+            <p class="text-xs text-muted" style="margin-top: 4px;">⏱️ Cobrança por hora (Salão Parceiro).</p>
+          </div>
+        ` : `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+              <label class="form-label">Preço (R$)</label>
+              <input type="number" step="0.50" min="1" id="edit-servico-preco" value="${parseFloat(s.preco).toFixed(2)}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Duração</label>
+              <select id="edit-servico-duracao" class="form-input" style="width:100%;padding:10px;border-radius:var(--radius-xs);border:1px solid var(--border-light);background:var(--bg-surface);">
+                ${[30, 45, 60, 90, 120, 150, 180].map(m => `<option value="${m}" ${parseInt(s.duracao_minutos, 10) === m ? 'selected' : ''}>${m} min</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `}
+
+        <div class="form-group" style="margin-top: 8px;">
+          <label class="form-label">🔒 Confirme sua Senha de Acesso para Salvar</label>
+          <div style="position: relative;">
+            <input type="password" id="confirm-pwd-edit-servico" placeholder="••••••••" required style="width:100%;padding-right:44px;letter-spacing:2px;" />
+            <button type="button" class="password-toggle-btn" onclick="window.togglePasswordVisibility('confirm-pwd-edit-servico', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+          <div id="pwd-edit-servico-error" style="color:#EF4444;font-size:0.75rem;margin-top:4px;display:none;font-weight:600;"></div>
+        </div>
+
+        <button type="submit" id="btn-submit-edit-servico" class="btn btn-primary" style="width:100%;margin-bottom:8px;">
+          ✓ Confirmar e Salvar Edição
+        </button>
+        <button type="button" class="btn btn-ghost" style="width:100%;" onclick="UI.openGerenciarServicosModal()">
+          Voltar
+        </button>
+      </form>
+    </div>
+  `);
+};
+
+window.iniciarEditarServicoComSenha = async function(servicoId, userId) {
+  const nome = document.getElementById('edit-servico-nome')?.value.trim();
+  const descricao = document.getElementById('edit-servico-desc')?.value.trim() || '';
+  const preco = document.getElementById('edit-servico-preco')?.value;
+  const duracao = document.getElementById('edit-servico-duracao')?.value || 60;
+  const senha = document.getElementById('confirm-pwd-edit-servico')?.value || '';
+  const errorEl = document.getElementById('pwd-edit-servico-error');
+  const btn = document.getElementById('btn-submit-edit-servico');
+
+  if (!nome || !preco || !senha) {
+    if (errorEl) {
+      errorEl.textContent = 'Preencha todos os campos e digite sua senha.';
+      errorEl.style.display = 'block';
+    }
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Validando senha...';
+
+  const state = window.appState.getState();
+  const role = state.currentRole;
+  const user = state.currentUser || (state.rolesData && state.rolesData[role]) || {};
+  const userEmail = user.email || (role === 'freelancer' ? 'mariana.silva@beauty.com' : 'contato@studioelegance.com.br');
+
+  try {
+    let isValid = false;
+    if (window.API) {
+      try {
+        const authCheck = await window.API.verifyPassword(userEmail, senha, userId);
+        if (authCheck && authCheck.success) isValid = true;
+      } catch (e) {
+        if (e.message && e.message.includes('Senha incorreta')) isValid = false;
+        else isValid = (senha === '12345678');
+      }
+    } else {
+      isValid = (senha === '12345678');
+    }
+
+    if (!isValid) {
+      if (errorEl) {
+        errorEl.textContent = 'Senha incorreta. A edição não foi autorizada.';
+        errorEl.style.display = 'block';
+      }
+      btn.disabled = false;
+      btn.textContent = '✓ Confirmar e Salvar Edição';
+      return;
+    }
+
+    await window.appState.editarServico(servicoId, {
+      id_usuario: userId,
+      nome,
+      descricao,
+      preco,
+      duracao_minutos: duracao,
+      tipo_cobranca: role === 'salao' ? 'por_hora' : 'fixo',
+      senha
+    });
+
+    UI.showToast(`Serviço "${nome}" atualizado com sucesso!`, 'success');
+    UI.openGerenciarServicosModal();
+    if (window.router) window.router.renderCurrentRoute();
+  } catch (err) {
+    if (errorEl) {
+      errorEl.textContent = err.message || 'Erro ao editar serviço.';
+      errorEl.style.display = 'block';
+    }
+    btn.disabled = false;
+    btn.textContent = '✓ Confirmar e Salvar Edição';
+  }
 };
 
 // Confirmação de senha obrigatória para salvar serviço
@@ -400,8 +578,8 @@ window.executarExclusaoServicoFinal = async function(servicoId, userId, nomeEnco
       return;
     }
 
-    // 2. Remover o serviço no state e backend
-    await window.appState.removerServico(servicoId, userId);
+    // 2. Remover o serviço no state e backend (com senha para validação RF13)
+    await window.appState.removerServico(servicoId, userId, senha);
 
     // 3. Exibir toast e reabrir o modal com a lista atualizada
     UI.showToast(`Serviço "${nome}" excluído com sucesso!`, 'success');
@@ -492,19 +670,34 @@ function renderAgendamentoModalContent() {
       <div class="modal-handle"></div>
 
       <!-- Top Header da Profissional / Salão -->
-      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
         <img src="${entity.avatar}" alt="${entity.nome_completo}" style="width: 58px; height: 58px; border-radius: ${isSalao ? 'var(--radius-sm)' : '50%'}; object-fit: cover; border: 2.5px solid var(--primary-teal);" />
         <div style="flex: 1;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start;">
             <h3 class="modal-title" style="margin: 0; font-size: 1.1rem;">${entity.nome_completo}</h3>
-            <span class="badge badge-emerald" style="font-size: 0.75rem;">★ ${parseFloat(entity.avaliacao || 5).toFixed(1)}</span>
+            <span class="badge badge-emerald" style="font-size: 0.75rem; cursor: pointer;" onclick="UI.openAvaliacoesPublicasModal && UI.openAvaliacoesPublicasModal(${entity.id_usuario}, '${(entity.nome_completo || '').replace(/'/g, '')}')">
+              ★ ${parseFloat(entity.avaliacao || 5).toFixed(1)}
+            </span>
           </div>
           <p class="text-xs text-secondary" style="margin: 2px 0;">${entity.especialidade || (isSalao ? 'Salão Parceiro' : 'Estética & Beleza')}</p>
           <div style="display: flex; gap: 8px; font-size: 0.75rem; color: var(--text-muted); align-items: center;">
             <span>📍 ${entity.distanciaKm || 1.2} km</span>
             <span>•</span>
-            <span class="text-teal font-bold">${isSalao ? '🏢 Salão Credenciado' : '💇 Atendimento sob Demanda'}</span>
+            <span class="text-teal font-bold">${isSalao ? '🏢 Salão (Cobrança por Hora)' : '💇 Atendimento sob Demanda'}</span>
           </div>
+        </div>
+      </div>
+
+      <!-- RF17: Histórico de Avaliações Públicas & Comentários do Prestador -->
+      <div id="public-reviews-preview-box" style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <strong class="text-xs text-primary">⭐ Avaliações Públicas de Clientes</strong>
+          <button type="button" class="btn-ghost" style="font-size: 0.72rem; padding: 2px 6px; color: var(--primary-teal); font-weight: 700;" onclick="UI.openAvaliacoesPublicasModal && UI.openAvaliacoesPublicasModal(${entity.id_usuario}, '${(entity.nome_completo || '').replace(/'/g, '')}')">
+            Ver todas ›
+          </button>
+        </div>
+        <div id="public-reviews-inline-content" class="text-xs text-muted">
+          Carregando avaliações liberadas...
         </div>
       </div>
 
@@ -656,6 +849,11 @@ function renderAgendamentoModalContent() {
   `;
 
   UI.openModal(html);
+
+  // RF17: Carregar avaliações públicas liberadas do prestador no modal
+  if (window.carregarPreviewAvaliacoesPublicas) {
+    window.carregarPreviewAvaliacoesPublicas(entity.id_usuario);
+  }
 }
 
 // =========================================================================
