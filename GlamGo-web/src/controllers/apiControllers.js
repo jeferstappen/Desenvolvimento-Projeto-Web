@@ -2,6 +2,8 @@
  * AGhataCris - Controladores RESTful da API (Sprint 2)
  */
 
+const fs = require('fs');
+const path = require('path');
 const UsuarioModel = require('../models/UsuarioModel');
 const EspacoModel = require('../models/EspacoModel');
 const AtendimentoModel = require('../models/AtendimentoModel');
@@ -273,6 +275,126 @@ class UsuarioController {
       return res.status(500).json({ success: false, error: err.message });
     }
   }
+
+  /**
+   * RF24 & RNF09: Upload Seguro de Foto de Perfil com Validação de Formato, Tamanho (<= 5 MB),
+   * Magic Bytes e Pré-Validação Biométrica Facial (confidence >= 80%, rosto único humano).
+   */
+  static async uploadAvatar(req, res) {
+    try {
+      const idUsuario = parseInt(req.params.id, 10);
+      const user = UsuarioModel.findById(idUsuario);
+      if (!user) {
+        return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+      }
+
+      const { imageData, mimeType, biometricValidation } = req.body;
+      if (!imageData || typeof imageData !== 'string') {
+        return res.status(400).json({ success: false, error: 'Imagem (imageData) é obrigatória.' });
+      }
+
+      // 1. Validar pré-validação biométrica facial do cliente (RF24, RNF09)
+      if (!biometricValidation || !biometricValidation.passed) {
+        return res.status(422).json({
+          success: false,
+          error: 'A imagem precisa passar pela validação facial biométrica antes do envio.'
+        });
+      }
+      if (biometricValidation.faceCount !== 1) {
+        return res.status(422).json({
+          success: false,
+          error: 'A foto de perfil deve conter exatamente 1 rosto humano (fotos em grupo ou sem rosto são recusadas).'
+        });
+      }
+      if (parseFloat(biometricValidation.confidence || 0) < 0.80) {
+        return res.status(422).json({
+          success: false,
+          error: 'Índice de confiança facial abaixo de 80%. Envie uma foto nítida de um rosto humano real.'
+        });
+      }
+      if (biometricValidation.realPhotoCheck === false || parseFloat(biometricValidation.syntheticScore || 0) >= 3) {
+        return res.status(422).json({
+          success: false,
+          error: 'Imagem recusada: anime, desenho, ilustração ou avatar 3D detectado. Envie apenas uma fotografia real.'
+        });
+      }
+
+      // 2. Extrair MIME type e conteúdo Base64
+      let detectedMime = mimeType || '';
+      let base64Payload = imageData;
+      const dataUrlMatch = imageData.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (dataUrlMatch) {
+        detectedMime = dataUrlMatch[1].toLowerCase();
+        base64Payload = dataUrlMatch[2];
+      }
+
+      const allowedMimes = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp'
+      };
+      if (!allowedMimes[detectedMime]) {
+        return res.status(400).json({
+          success: false,
+          error: 'Formato não permitido (RNF09). Aceitamos apenas JPEG, PNG e WEBP.'
+        });
+      }
+
+      const buffer = Buffer.from(base64Payload, 'base64');
+      const MAX_BYTES = 5 * 1024 * 1024; // 5 MB (RNF09)
+      if (!buffer || buffer.length === 0) {
+        return res.status(400).json({ success: false, error: 'Arquivo de imagem vazio ou corrompido.' });
+      }
+      if (buffer.length > MAX_BYTES) {
+        return res.status(413).json({
+          success: false,
+          error: 'Imagem excede o limite máximo permitido de 5 MB (RNF09).'
+        });
+      }
+
+      // 3. Validar Magic Bytes reais do arquivo binário (segurança RNF09)
+      const isJpeg = buffer.length >= 3 && buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
+      const isPng = buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
+      const isWebp = buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+      const magicValid =
+        (detectedMime === 'image/jpeg' && isJpeg) ||
+        (detectedMime === 'image/png' && isPng) ||
+        (detectedMime === 'image/webp' && isWebp);
+
+      if (!magicValid) {
+        return res.status(400).json({
+          success: false,
+          error: 'Assinatura binária da imagem inválida ou incompatível com o formato declarado (JPEG/PNG/WEBP).'
+        });
+      }
+
+      // 4. Armazenar imagem de forma segura no servidor e atualizar coluna avatar
+      const uploadsDir = path.join(__dirname, '../../uploads/avatars');
+      fs.mkdirSync(uploadsDir, { recursive: true });
+
+      const ext = allowedMimes[detectedMime];
+      const fileName = `avatar_user_${idUsuario}_${Date.now()}.${ext}`;
+      const filePath = path.join(uploadsDir, fileName);
+      fs.writeFileSync(filePath, buffer);
+
+      const publicUrl = `/uploads/avatars/${fileName}`;
+      const updatedUser = UsuarioModel.updateAvatar(idUsuario, publicUrl);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Foto de perfil validada e atualizada com sucesso!',
+        avatar: publicUrl,
+        size_bytes: buffer.length,
+        confidence: biometricValidation.confidence,
+        user: updatedUser
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
 }
 
 class ProfissionalController {
@@ -329,25 +451,36 @@ class EspacoController {
 
   static async create(req, res) {
     try {
-      const { id_salao, tipo_espaco, preco_hora, foto } = req.body;
-      if (!id_salao || !tipo_espaco || !preco_hora) {
-        return res.status(400).json({ success: false, error: 'id_salao, tipo_espaco e preco_hora são obrigatórios.' });
+      const { id_salao, tipo_espaco, preco_hora, preco_hora_sem_produtos, preco_hora_com_produtos, foto } = req.body;
+      const precoBase = preco_hora_sem_produtos !== undefined && preco_hora_sem_produtos !== ''
+        ? preco_hora_sem_produtos
+        : preco_hora;
+
+      if (!id_salao || !tipo_espaco || !precoBase) {
+        return res.status(400).json({ success: false, error: 'id_salao, tipo_espaco e preco_hora_sem_produtos (tarifa base) são obrigatórios.' });
       }
 
-      const novoEspaco = EspacoModel.create({ id_salao, tipo_espaco, preco_hora, foto });
+      const novoEspaco = EspacoModel.create({
+        id_salao,
+        tipo_espaco,
+        preco_hora: precoBase,
+        preco_hora_sem_produtos: precoBase,
+        preco_hora_com_produtos,
+        foto
+      });
       return res.status(201).json({
         success: true,
         message: 'Espaço ocioso cadastrado e anunciado com sucesso!',
         espaco: novoEspaco
       });
     } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(400).json({ success: false, error: err.message });
     }
   }
 
   static async reserve(req, res) {
     try {
-      const { id_freelancer, duracao_horas, servico_selecionado, preco_hora_override } = req.body;
+      const { id_freelancer, duracao_horas, servico_selecionado, preco_hora_override, modalidade_espaco, modalidade_reserva } = req.body;
       if (!id_freelancer) {
         return res.status(400).json({ success: false, error: 'id_freelancer é obrigatório para reserva.' });
       }
@@ -355,11 +488,12 @@ class EspacoController {
       const reservado = EspacoModel.reserve(req.params.id, id_freelancer, {
         duracao_horas,
         servico_selecionado,
-        preco_hora_override
+        preco_hora_override,
+        modalidade_espaco: modalidade_espaco || modalidade_reserva || 'sem_produtos'
       });
       return res.status(200).json({
         success: true,
-        message: `Espaço reservado por ${reservado.duracao_horas || 1}h! Cronômetro de 30 minutos ativado.`,
+        message: `Espaço reservado por ${reservado.duracao_horas || 1}h (${reservado.modalidade_reserva === 'com_produtos' ? 'Com Produtos Inclusos' : 'Apenas Espaço'})! Cronômetro de 30 minutos ativado.`,
         espaco: reservado
       });
     } catch (err) {
@@ -416,6 +550,7 @@ class AtendimentoController {
         id_salao,
         servico,
         tipo,
+        modalidade_espaco,
         valor_total,
         taxa_salao,
         distancia_km,
@@ -437,6 +572,7 @@ class AtendimentoController {
         id_salao,
         servico,
         tipo,
+        modalidade_espaco,
         status: req.body.status || 'Pendente',
         valor_total,
         taxa_salao,
@@ -490,15 +626,15 @@ class AtendimentoController {
   }
 
   /**
-   * RF03: Finalizar serviço adicionando serviços adicionais antes do encerramento
+   * RF03 & RF13: Finalizar serviço adicionando serviços adicionais e insumos específicos do salão
    */
   static async finalizar(req, res) {
     try {
-      const { servicos_adicionais = [] } = req.body;
-      const updated = AtendimentoModel.finalizarComAdicionais(req.params.id, { servicos_adicionais });
+      const { servicos_adicionais = [], insumos_salao = [] } = req.body;
+      const updated = AtendimentoModel.finalizarComAdicionais(req.params.id, { servicos_adicionais, insumos_salao });
       return res.status(200).json({
         success: true,
-        message: 'Atendimento finalizado! Opções de pagamento liberadas para a cliente.',
+        message: 'Atendimento finalizado! Split Payment atualizado e opções de pagamento liberadas para a cliente.',
         atendimento: updated
       });
     } catch (err) {

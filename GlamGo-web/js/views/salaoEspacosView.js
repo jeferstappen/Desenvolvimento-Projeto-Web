@@ -330,10 +330,19 @@ window.renderSalaoEspacosView = function() {
               <input type="text" id="quick-space-type" placeholder="Ex: Cadeira de Corte, Maca de Estética..." required />
             </div>
 
-            <div class="form-group" style="margin-bottom: 12px;">
-              <label class="form-label">Valor de Locação por Hora (<span style="color: #16A34A; font-weight: 700;">R$/h</span>)</label>
-              <input type="number" step="0.50" id="quick-space-price" placeholder="Ex: 25.00" required />
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label" style="font-size: 0.72rem;">🪑 Apenas Espaço (<span style="color: #16A34A; font-weight: 700;">R$/h</span>)</label>
+                <input type="number" step="0.50" min="1" id="quick-space-price" placeholder="Ex: 25.00" required />
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label" style="font-size: 0.72rem;">🧴 + Produtos Básicos (<span style="color: #0D9488; font-weight: 700;">R$/h</span>)</label>
+                <input type="number" step="0.50" min="1" id="quick-space-price-products" placeholder="Opcional: 38.00" />
+              </div>
             </div>
+            <p class="text-xs text-muted" style="margin: 0 0 10px 0; line-height: 1.35;">
+              RF12 • <strong>Coworking Seco</strong> (só estrutura) ou <strong>Tudo Incluso</strong> (shampoo, condicionador, toalhas, capas e descartáveis).
+            </p>
 
             <button type="submit" class="btn btn-emerald">
               + Colocar Espaço na Rede
@@ -348,7 +357,12 @@ window.renderSalaoEspacosView = function() {
         </div>
 
         <div class="espacos-ativos-list" style="margin-bottom: 20px;">
-          ${meusEspacos.map(esp => `
+          ${meusEspacos.map(esp => {
+            const precoBase = parseFloat(esp.preco_hora_sem_produtos || esp.preco_hora || 0);
+            const precoProd = esp.preco_hora_com_produtos !== null && esp.preco_hora_com_produtos !== undefined && esp.preco_hora_com_produtos !== ''
+              ? parseFloat(esp.preco_hora_com_produtos)
+              : null;
+            return `
             <div class="space-item-card">
               <div class="flex items-center gap-3">
                 <div class="space-thumb">
@@ -356,12 +370,12 @@ window.renderSalaoEspacosView = function() {
                 </div>
                 <div>
                   <h4 class="font-bold text-sm text-primary">${esp.tipo_espaco}</h4>
-                  <div class="text-xs font-bold" style="margin-top: 2px;">
-                    <span style="color: #16A34A !important; font-weight: 800; font-size: 0.9rem;">R$ ${parseFloat(esp.preco_hora).toFixed(2)}</span>
-                    <span style="color: var(--text-muted); font-size: 0.75rem; font-weight: 500;">/h</span>
+                  <div class="text-xs font-bold" style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <span style="color: #16A34A !important; font-weight: 800;">🪑 R$ ${precoBase.toFixed(2)}/h</span>
+                    ${precoProd !== null ? `<span class="badge badge-teal" style="font-size: 0.66rem; padding: 1px 6px;">🧴 +Produtos: R$ ${precoProd.toFixed(2)}/h</span>` : ''}
                   </div>
                   <span class="text-xs text-muted" style="display: block; margin-top: 2px;">
-                    ${esp.status === 'Reservado' ? `🕒 Em uso / reservado` : `👁 Disponível para autônomas`}
+                    ${esp.status === 'Reservado' ? `🕒 Em uso / reservado${esp.modalidade_reserva === 'com_produtos' ? ' (Com Produtos)' : ' (Apenas Espaço)'}` : `👁 Disponível para autônomas`}
                   </span>
                 </div>
               </div>
@@ -372,7 +386,8 @@ window.renderSalaoEspacosView = function() {
                 </span>
               </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       </div>
     </div>
@@ -577,15 +592,23 @@ window.selectDateFromSalaoMonthModal = function(iso) {
 
 window.handleNovoEspacoRapido = function() {
   const tipo = document.getElementById('quick-space-type').value;
-  const preco = document.getElementById('quick-space-price').value;
+  const precoBase = document.getElementById('quick-space-price').value;
+  const precoComProdutosEl = document.getElementById('quick-space-price-products');
+  const precoComProdutos = precoComProdutosEl && precoComProdutosEl.value ? parseFloat(precoComProdutosEl.value) : null;
 
-  if (!tipo || !preco) return;
+  if (!tipo || !precoBase) return;
+  if (precoComProdutos !== null && precoComProdutos < parseFloat(precoBase)) {
+    UI.showToast('A tarifa com produtos básicos deve ser maior ou igual à tarifa base.', 'error');
+    return;
+  }
 
   window.appState.adicionarEspaco({
     tipo_espaco: tipo,
-    preco_hora: preco
+    preco_hora: precoBase,
+    preco_hora_sem_produtos: precoBase,
+    preco_hora_com_produtos: precoComProdutos
   });
 
-  UI.showToast(`Espaço "${tipo}" anunciado na rede!`, 'success');
+  UI.showToast(`Espaço "${tipo}" anunciado com tarifas configuradas!`, 'success');
   window.router.renderCurrentRoute();
 };

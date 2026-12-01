@@ -18,7 +18,8 @@ window.renderLoginView = function() {
     <div class="auth-container animate-fade-in">
       <div>
         <div class="auth-header">
-          <h1 class="brand-title">GlamGo</h1>
+          <img src="assets/logo-glamgo.png" alt="GlamGo" style="height: 52px; width: auto; margin: 0 auto 10px auto; display: block; object-fit: contain;" onerror="this.style.display='none'; document.getElementById('login-fallback-title').style.display='block';" />
+          <h1 id="login-fallback-title" class="brand-title" style="display: none;">GlamGo</h1>
           <div class="brand-underline"></div>
           <p class="auth-subtitle">Bem-vindo(a) de volta!</p>
         </div>
@@ -87,7 +88,7 @@ window.renderRegisterView = function() {
           <button class="btn-ghost" onclick="window.history.back()" style="padding: 4px; color: #000000;">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
           </button>
-          <span class="brand-title" style="font-size: 1.35rem; margin: 0; text-align: left;">GlamGo</span>
+          <img src="assets/logo-glamgo.png" alt="GlamGo" style="height: 28px; width: auto; object-fit: contain; display: block;" />
         </div>
 
         <div class="auth-card">

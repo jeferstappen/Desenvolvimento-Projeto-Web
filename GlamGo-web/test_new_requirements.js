@@ -68,9 +68,14 @@ async function runTests() {
     usuarios: [],
     espacos: [],
     servicos: [],
-    atendimentos: []
+    atendimentos: [],
+    files: []
   };
   const saldoOriginalCliente1 = UsuarioModel.findById(1).saldo;
+  const avatarOriginalCliente1 = UsuarioModel.findById(1).avatar;
+  const receitaOriginalSalao3 = UsuarioModel.findById(3).receita_passiva_mes;
+  const saldoOriginalFree2 = UsuarioModel.findById(2).saldo;
+  const ganhosOriginalFree2 = UsuarioModel.findById(2).ganhos_hoje;
 
   try {
 
@@ -419,6 +424,142 @@ async function runTests() {
   assert(editarPerfilSrc.includes('abrirModalTrocaTelefone') && editarPerfilSrc.includes('abrirModalTrocaEmail'),
     'RNF01: Opções de troca de Telefone (via E-mail) e E-mail (via WhatsApp/SMS) presentes para todos os perfis');
 
+  // -------------------------------------------------------------------------
+  // NOVO PDF: RF11, RF12, RF13 (3 Níveis de Produtos) + RF24 & RNF09 (Avatar Facial) + Logo
+  // -------------------------------------------------------------------------
+  console.log('\n📌 RF11, RF12 & RF13 (PDF): 3 Níveis de Cobrança Freelancer/Salão (Produtos)');
+  const espDualInvalido = await callApi('POST', '/api/espacos', {
+    id_salao: 3,
+    tipo_espaco: 'Cadeira Inválida',
+    preco_hora_sem_produtos: 40.00,
+    preco_hora_com_produtos: 30.00
+  });
+  assert(espDualInvalido.status === 400,
+    'RF12: Rejeita tarifa com produtos menor que a tarifa base sem produtos');
+
+  const espDualRes = await callApi('POST', '/api/espacos', {
+    id_salao: 3,
+    tipo_espaco: 'Cadeira Dual-Tier RF12',
+    preco_hora_sem_produtos: 30.00,
+    preco_hora_com_produtos: 48.00
+  });
+  assert(espDualRes.status === 201 && espDualRes.data.espaco.preco_hora_sem_produtos === 30.00 && espDualRes.data.espaco.preco_hora_com_produtos === 48.00,
+    'RF12: Salão cadastra tarifa sem produtos (R$ 30/h) e com produtos básicos (R$ 48/h)');
+  const idEspDual = espDualRes.data.espaco.id_espaco;
+  cleanupIds.espacos.push(idEspDual);
+
+  const resComProd = await callApi('PUT', `/api/espacos/${idEspDual}/reserva`, {
+    id_freelancer: 2,
+    duracao_horas: 2,
+    modalidade_espaco: 'com_produtos'
+  });
+  assert(resComProd.status === 200 && resComProd.data.espaco.modalidade_reserva === 'com_produtos' && Math.abs(resComProd.data.espaco.valor_reserva_total - 96.00) < 0.01,
+    'RF11: Reserva com "com_produtos" por 2h aplica tarifa R$ 48/h = R$ 96.00');
+
+  const resSemProd = await callApi('PUT', `/api/espacos/${idEspDual}/reserva`, {
+    id_freelancer: 2,
+    duracao_horas: 2,
+    modalidade_espaco: 'sem_produtos'
+  });
+  assert(resSemProd.status === 200 && resSemProd.data.espaco.modalidade_reserva === 'sem_produtos' && Math.abs(resSemProd.data.espaco.valor_reserva_total - 60.00) < 0.01,
+    'RF11: Reserva com "sem_produtos" (Coworking Seco) por 2h aplica tarifa R$ 30/h = R$ 60.00');
+
+  // RF13 (Modalidade 3): Insumos específicos do salão repassados diretamente ao Salão no Split Payment
+  const receitaSalaoAntes = UsuarioModel.findById(3).receita_passiva_mes;
+  const atInsumoRes = await callApi('POST', '/api/atendimentos', {
+    id_cliente: 1,
+    id_freelancer: 2,
+    id_espaco: idEspDual,
+    id_salao: 3,
+    servico: 'Coloração Premium',
+    tipo: 'No Salão',
+    modalidade_espaco: 'com_produtos',
+    status: 'Em Andamento',
+    valor_total: 100.00,
+    taxa_salao: 20.00
+  });
+  const idAtInsumo = atInsumoRes.data.atendimento.id_atendimento;
+  cleanupIds.atendimentos.push(idAtInsumo);
+  assert(atInsumoRes.status === 201 && atInsumoRes.data.atendimento.modalidade_espaco === 'com_produtos',
+    'RF11: Coluna modalidade_espaco gravada no atendimento ("com_produtos")');
+
+  const finInsumoRes = await callApi('PUT', `/api/atendimentos/${idAtInsumo}/finalizar`, {
+    servicos_adicionais: [],
+    insumos_salao: [{ nome: 'Ampola Kérastase', preco: 45.00 }]
+  });
+  assert(finInsumoRes.status === 200 && Math.abs(finInsumoRes.data.atendimento.valor_total - 145.00) < 0.01,
+    'RF13: Insumo específico do salão (+R$ 45.00) somado ao total do cliente (R$ 145.00)');
+  assert(Math.abs(finInsumoRes.data.atendimento.taxa_salao - 65.00) < 0.01 && Math.abs(finInsumoRes.data.atendimento.valor_liquido - 70.00) < 0.01,
+    'RF13: Insumo do salão (R$ 45) repassado 100% ao Salão no Split Payment (taxa_salao=R$ 65, líquido freelancer=R$ 70)');
+  const receitaSalaoDepois = UsuarioModel.findById(3).receita_passiva_mes;
+  assert(Math.abs((receitaSalaoDepois - receitaSalaoAntes) - 65.00) < 0.01,
+    'RF13: Receita passiva do Salão Parceiro creditada com locação + insumo extra (+R$ 65.00)');
+
+  console.log('\n📌 RF24 & RNF09 (PDF): Upload Seguro e Validação Facial da Foto de Perfil + Novo Logo');
+  // PNG mínimo válido de 1x1 pixel (magic bytes corretos)
+  const validPngBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+  const avSemBio = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: false, faceCount: 0, confidence: 0 }
+  });
+  assert(avSemBio.status === 422, 'RF24: Upload bloqueado sem pré-validação facial aprovada');
+
+  const avGrupo = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 2, confidence: 0.95 }
+  });
+  assert(avGrupo.status === 422, 'RF24: Upload bloqueado para foto em grupo (faceCount = 2)');
+
+  const avBaixaConfianca = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.72 }
+  });
+  assert(avBaixaConfianca.status === 422, 'RF24: Upload bloqueado quando confidence score < 80%');
+
+  const avAnimeBloqueado = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.94, realPhotoCheck: false, syntheticScore: 7 }
+  });
+  assert(avAnimeBloqueado.status === 422, 'RF24: Upload bloqueado para anime/desenho/ilustração (realPhotoCheck=false / syntheticScore>=3)');
+
+  const avFormatoInvalido = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+    mimeType: 'image/gif',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.94 }
+  });
+  assert(avFormatoInvalido.status === 400, 'RNF09: Upload bloqueado para formato não permitido (GIF)');
+
+  const avMagicFalso = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: 'data:image/png;base64,' + Buffer.from('NOT_A_REAL_PNG_FILE').toString('base64'),
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.94 }
+  });
+  assert(avMagicFalso.status === 400, 'RNF09: Upload bloqueado quando magic bytes não correspondem a PNG/JPEG/WEBP');
+
+  const avValido = await callApi('POST', '/api/usuarios/1/avatar', {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.94 }
+  });
+  assert(avValido.status === 200 && avValido.data.avatar && avValido.data.avatar.startsWith('/uploads/avatars/'),
+    'RF24/RNF09: Upload válido salvo em /uploads/avatars/ e coluna usuario.avatar atualizada');
+  if (avValido.data && avValido.data.avatar) {
+    const savedDiskPath = path.join(__dirname, avValido.data.avatar);
+    assert(fs.existsSync(savedDiskPath), 'RNF09: Arquivo de foto de perfil persistido fisicamente no servidor');
+    cleanupIds.files.push(savedDiskPath);
+  }
+
+  // Verificar arquivos do novo logo e integração nas telas
+  assert(fs.existsSync(path.join(__dirname, 'assets/logo-glamgo.jpg')) &&
+         fs.existsSync(path.join(__dirname, 'assets/logo-glamgo.png')) &&
+         fs.existsSync(path.join(__dirname, 'assets/logo-glamgo-white.png')),
+    'Logo GlamGo instalado em assets/logo-glamgo.{jpg,png} e assets/logo-glamgo-white.png');
+
   } finally {
     // Limpar todos os registros temporários criados durante o teste para manter o banco limpo
     for (const idAt of cleanupIds.atendimentos) {
@@ -437,7 +578,12 @@ async function runTests() {
       db.run('DELETE FROM avaliacao WHERE id_avaliador = ? OR id_avaliado = ?', [idUsr, idUsr]);
       db.run('DELETE FROM usuario WHERE id_usuario = ?', [idUsr]);
     }
-    db.run('UPDATE usuario SET saldo = ? WHERE id_usuario = 1', [saldoOriginalCliente1]);
+    for (const fPath of cleanupIds.files) {
+      try { if (fs.existsSync(fPath)) fs.unlinkSync(fPath); } catch (e) {}
+    }
+    db.run('UPDATE usuario SET saldo = ?, avatar = ? WHERE id_usuario = 1', [saldoOriginalCliente1, avatarOriginalCliente1]);
+    db.run('UPDATE usuario SET saldo = ?, ganhos_hoje = ? WHERE id_usuario = 2', [saldoOriginalFree2, ganhosOriginalFree2]);
+    db.run('UPDATE usuario SET receita_passiva_mes = ? WHERE id_usuario = 3', [receitaOriginalSalao3]);
   }
 
   console.log('\n====================================================================');

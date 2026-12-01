@@ -11,9 +11,9 @@ window.renderSimulatorToolbar = function() {
   const isTelaInicial = currentHash === '#/login' || currentHash === '' || currentHash === '#/';
 
   toolbarEl.innerHTML = `
-    <div class="toolbar-brand-centered">
-      <span class="brand-dot"></span>
-      <span class="toolbar-brand-name">GlamGo</span>
+    <div class="toolbar-brand-centered" style="display: flex; align-items: center; gap: 8px;">
+      <img src="assets/logo-glamgo-white.png" alt="GlamGo" style="height: 24px; width: auto; object-fit: contain; display: block;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';" />
+      <span class="toolbar-brand-name" style="display: none;">GlamGo</span>
     </div>
 
     <div class="toolbar-roles-centered">

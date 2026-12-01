@@ -37,8 +37,8 @@ window.renderPerfilView = function() {
       <!-- Profile Header -->
       <div class="profile-header-card">
         <div style="position: relative; display: inline-block;">
-          <img src="${user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}" alt="Avatar" class="profile-big-avatar" />
-          <button style="position: absolute; bottom: 12px; right: 0; background: var(--primary-teal); color: white; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);" onclick="UI.showToast('Alteração de foto de perfil', 'info')">
+          <img src="${user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}" alt="Avatar" class="profile-big-avatar" style="cursor: pointer;" onclick="UI.openUploadAvatarModal && UI.openUploadAvatarModal()" title="Clique para alterar foto de perfil com validação facial" />
+          <button style="position: absolute; bottom: 12px; right: 0; background: var(--primary-teal); color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm); cursor: pointer;" onclick="UI.openUploadAvatarModal && UI.openUploadAvatarModal()" title="Alterar foto de perfil (Validação Facial RF24)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
           </button>
         </div>

@@ -32,8 +32,9 @@ window.renderHeader = function() {
     || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
 
   headerEl.innerHTML = `
-    <div class="brand-title" onclick="window.location.hash = '#/' + window.appState.getState().currentRole + '/home'" style="cursor: pointer;">
-      <span>GlamGo</span>
+    <div class="brand-title" onclick="window.location.hash = '#/' + window.appState.getState().currentRole + '/home'" style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
+      <img src="assets/logo-glamgo.png" alt="GlamGo" style="height: 26px; width: auto; object-fit: contain; display: block;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';" />
+      <span style="display: none;">GlamGo</span>
       <span class="brand-badge">${state.currentRole}</span>
     </div>
 

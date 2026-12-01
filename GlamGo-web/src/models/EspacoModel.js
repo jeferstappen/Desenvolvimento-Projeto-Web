@@ -9,25 +9,47 @@ const config = require('../config');
 
 class EspacoModel {
   /**
-   * Salão Parceiro anuncia novo espaço físico ocioso (RF07)
+   * Salão Parceiro anuncia novo espaço físico ocioso (RF07, RF12)
+   * Suporta duas faixas por hora: tarifa base sem produtos e tarifa opcional com produtos básicos inclusos.
    */
   static create({
     id_salao,
     tipo_espaco,
     preco_hora,
+    preco_hora_sem_produtos,
+    preco_hora_com_produtos = null,
     foto,
     status = 'Disponível'
   }) {
     const defaultFoto = foto || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80';
+    const precoBase = parseFloat(preco_hora_sem_produtos !== undefined && preco_hora_sem_produtos !== null && preco_hora_sem_produtos !== ''
+      ? preco_hora_sem_produtos
+      : preco_hora);
+    const precoComProdutos = (preco_hora_com_produtos !== undefined && preco_hora_com_produtos !== null && preco_hora_com_produtos !== '')
+      ? parseFloat(preco_hora_com_produtos)
+      : null;
+
+    if (isNaN(precoBase) || precoBase <= 0) {
+      throw new Error('Tarifa base por hora (sem produtos) deve ser maior que zero.');
+    }
+    if (precoComProdutos !== null && (isNaN(precoComProdutos) || precoComProdutos < precoBase)) {
+      throw new Error('A tarifa com produtos básicos inclusos deve ser maior ou igual à tarifa base sem produtos.');
+    }
+
     const sql = `
-      INSERT INTO espaco (id_salao, tipo_espaco, preco_hora, status, foto, visualizacoes_hoje, tempo_reserva_segundos)
-      VALUES (?, ?, ?, ?, ?, 1, 1800)
+      INSERT INTO espaco (
+        id_salao, tipo_espaco, preco_hora, preco_hora_sem_produtos, preco_hora_com_produtos,
+        status, foto, visualizacoes_hoje, tempo_reserva_segundos
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1800)
     `;
 
     const result = db.run(sql, [
       id_salao,
       tipo_espaco,
-      parseFloat(preco_hora),
+      precoBase,
+      precoBase,
+      precoComProdutos,
       status,
       defaultFoto
     ]);
@@ -97,8 +119,8 @@ class EspacoModel {
   }
 
   /**
-   * Freelancer reserva um espaço em salão parceiro (RF01, RF09)
-   * Permite selecionar qual serviço/espaço do Salão Parceiro e por quanto tempo (em horas).
+   * Freelancer reserva um espaço em salão parceiro (RF01, RF09, RF11)
+   * Permite selecionar serviço/espaço, tempo em horas e modalidade ('sem_produtos' ou 'com_produtos').
    */
   static reserve(id_espaco, id_freelancer, options = {}) {
     const espaco = this.findById(id_espaco);
@@ -109,8 +131,24 @@ class EspacoModel {
 
     const duracaoHoras = Math.max(0.5, parseFloat(options.duracao_horas) || 1.0);
     const servicoSelecionado = options.servico_selecionado || espaco.tipo_espaco;
-    const precoHoraBase = parseFloat(options.preco_hora_override || espaco.preco_hora || 0);
-    const valorReservaTotal = Math.round(precoHoraBase * duracaoHoras * 100) / 100;
+    const modalidade = options.modalidade_espaco === 'com_produtos' || options.modalidade_reserva === 'com_produtos'
+      ? 'com_produtos'
+      : 'sem_produtos';
+
+    const tarifaSemProdutos = parseFloat(espaco.preco_hora_sem_produtos || espaco.preco_hora || 0);
+    const tarifaComProdutos = espaco.preco_hora_com_produtos !== null && espaco.preco_hora_com_produtos !== undefined
+      ? parseFloat(espaco.preco_hora_com_produtos)
+      : null;
+
+    if (modalidade === 'com_produtos' && tarifaComProdutos === null && !options.preco_hora_override) {
+      throw new Error('Este espaço não disponibiliza a modalidade com produtos inclusos.');
+    }
+
+    const precoHoraAplicado = options.preco_hora_override
+      ? parseFloat(options.preco_hora_override)
+      : (modalidade === 'com_produtos' ? tarifaComProdutos : tarifaSemProdutos);
+
+    const valorReservaTotal = Math.round(precoHoraAplicado * duracaoHoras * 100) / 100;
 
     db.run(`
       UPDATE espaco 
@@ -118,10 +156,11 @@ class EspacoModel {
           id_freelancer_reserva = ?,
           tempo_reserva_segundos = 1800,
           duracao_horas = ?,
+          modalidade_reserva = ?,
           valor_reserva_total = ?,
           servico_selecionado = ?
       WHERE id_espaco = ?
-    `, [id_freelancer, duracaoHoras, valorReservaTotal, servicoSelecionado, id_espaco]);
+    `, [id_freelancer, duracaoHoras, modalidade, valorReservaTotal, servicoSelecionado, id_espaco]);
 
     return this.findById(id_espaco);
   }

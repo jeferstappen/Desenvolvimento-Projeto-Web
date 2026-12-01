@@ -144,6 +144,14 @@ class UsuarioModel {
   }
 
   /**
+   * Atualizar avatar / foto de perfil validada (RF24, RNF09)
+   */
+  static updateAvatar(id, avatarUrl) {
+    db.run('UPDATE usuario SET avatar = ? WHERE id_usuario = ?', [avatarUrl, id]);
+    return this.findById(id);
+  }
+
+  /**
    * Alternar disponibilidade online
    */
   static updateOnlineStatus(id, isOnline) {

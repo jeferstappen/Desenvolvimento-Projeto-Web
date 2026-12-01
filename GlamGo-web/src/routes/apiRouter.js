@@ -20,16 +20,25 @@ const {
  * Função auxiliar para ler o corpo da requisição em JSON
  */
 function parseRequestBody(req) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'DELETE' && !req.headers['content-length']) {
       return resolve({});
     }
-    let body = '';
+    const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB para suportar imagens base64 de até 5 MB (RNF09)
+    let totalBytes = 0;
+    const chunks = [];
     req.on('data', chunk => {
-      body += chunk.toString();
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        const err = new Error('PAYLOAD_TOO_LARGE');
+        err.statusCode = 413;
+        return reject(err);
+      }
+      chunks.push(chunk);
     });
     req.on('end', () => {
       try {
+        const body = Buffer.concat(chunks).toString('utf8');
         resolve(body ? JSON.parse(body) : {});
       } catch (e) {
         resolve({});
@@ -77,7 +86,15 @@ async function handleApiRequest(req, res) {
   const method = req.method.toUpperCase();
 
   req.query = Object.fromEntries(parsedUrl.searchParams.entries());
-  req.body = await parseRequestBody(req);
+  try {
+    req.body = await parseRequestBody(req);
+  } catch (bodyErr) {
+    if (bodyErr && bodyErr.statusCode === 413) {
+      res.status(413).json({ success: false, error: 'Arquivo excede o tamanho máximo permitido de 5 MB (RNF09).' });
+      return true;
+    }
+    req.body = {};
+  }
   req.params = {};
 
   try {
@@ -143,6 +160,13 @@ async function handleApiRequest(req, res) {
     if (userSolicitarTrocaMatch && method === 'POST') {
       req.params.id = parseInt(userSolicitarTrocaMatch[1]);
       await UsuarioController.solicitarTrocaContato(req, res);
+      return true;
+    }
+
+    const userAvatarMatch = pathname.match(/^\/api\/usuarios\/(\d+)\/avatar$/);
+    if (userAvatarMatch && (method === 'POST' || method === 'PUT')) {
+      req.params.id = parseInt(userAvatarMatch[1]);
+      await UsuarioController.uploadAvatar(req, res);
       return true;
     }
 

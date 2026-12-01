@@ -60,19 +60,34 @@ class DatabaseConnection {
       }
     };
 
-    // RF01: Duração em horas e valor total na reserva de espaço
+    // RF01 / RF11 / RF12: Duração, modalidades de produtos (Coworking Seco vs Tudo Incluso) e valor total na reserva
     ensureColumn('espaco', 'duracao_horas', 'REAL DEFAULT 1.0');
     ensureColumn('espaco', 'valor_reserva_total', 'DECIMAL(10, 2) DEFAULT 0.00');
     ensureColumn('espaco', 'servico_selecionado', 'VARCHAR(150) NULL');
+    ensureColumn('espaco', 'preco_hora_sem_produtos', 'DECIMAL(10, 2) DEFAULT 0.00');
+    ensureColumn('espaco', 'preco_hora_com_produtos', 'DECIMAL(10, 2) NULL');
+    ensureColumn('espaco', 'modalidade_reserva', "VARCHAR(30) DEFAULT 'sem_produtos'");
 
     // RF02: Tipo de cobrança por hora para Salão Parceiro
     ensureColumn('servico_ofertado', 'tipo_cobranca', "VARCHAR(30) DEFAULT 'fixo'");
 
-    // RF03, RF04, RF05, RF15, RF18: Pagamento, conclusão e vínculo de salão
+    // RF03, RF04, RF05, RF11, RF13, RF15, RF18: Pagamento, conclusão, modalidade de espaço e vínculo de salão
     ensureColumn('atendimento', 'id_salao', 'INTEGER NULL');
+    ensureColumn('atendimento', 'modalidade_espaco', 'VARCHAR(30) NULL');
     ensureColumn('atendimento', 'status_pagamento', "VARCHAR(50) DEFAULT 'Pendente'");
     ensureColumn('atendimento', 'metodo_pagamento', 'VARCHAR(50) NULL');
     ensureColumn('atendimento', 'concluido_em', 'TIMESTAMP NULL');
+
+    // Sincronizar tarifas base e com produtos nos espaços existentes
+    this.db.exec(`
+      UPDATE espaco
+      SET preco_hora_sem_produtos = preco_hora
+      WHERE preco_hora_sem_produtos IS NULL OR preco_hora_sem_produtos = 0;
+
+      UPDATE espaco
+      SET preco_hora_com_produtos = ROUND(preco_hora * 1.4, 2)
+      WHERE preco_hora_com_produtos IS NULL AND id_espaco <= 4;
+    `);
 
     // RNF01: Telefone em todos os perfis
     ensureColumn('usuario', 'telefone', 'VARCHAR(20) NULL');

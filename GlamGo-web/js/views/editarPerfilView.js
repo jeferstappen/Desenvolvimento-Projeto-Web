@@ -110,6 +110,19 @@ window.renderEditarPerfilView = function() {
         </div>
       </div>
 
+      <!-- Card Foto de Perfil com Validação Facial (RF24 & RNF09) -->
+      <div class="surface-card" style="display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--radius-md);margin-bottom:16px;">
+        <img src="${user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}"
+          alt="Avatar" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--primary-teal);flex-shrink:0;" />
+        <div style="flex:1;min-width:0;">
+          <div class="font-bold text-sm text-primary">Foto de Perfil Verificada</div>
+          <div class="text-xs text-muted">Validação facial biométrica (JPEG/PNG/WEBP até 5 MB)</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-teal" style="white-space:nowrap;font-size:0.74rem;" onclick="UI.openUploadAvatarModal && UI.openUploadAvatarModal()">
+          📷 Alterar Foto
+        </button>
+      </div>
+
       <!-- Formulário de Edição de Dados -->
       <div class="surface-card" style="padding:18px;border-radius:var(--radius-md);margin-bottom:16px;">
         <div class="form-group">

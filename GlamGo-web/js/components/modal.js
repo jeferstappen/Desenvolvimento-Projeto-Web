@@ -206,25 +206,35 @@ window.UI = {
     const salaoObj = saloes.find(s => s.id_usuario == salaoId);
     const nomeSalao = (salaoObj && salaoObj.nome_completo) || espaco.nome_salao || 'Salão Parceiro';
 
-    // RF01 & RF02: Reunir espaços e serviços cobrados por hora deste Salão Parceiro
-    const servicosSalao = (window.appState.getServicosByUsuario ? window.appState.getServicosByUsuario(salaoId) : [])
-      .map(s => ({
-        id: `srv_${s.id_servico}`,
-        id_espaco: espaco.id_espaco,
-        nome: s.nome,
-        preco_hora: parseFloat(s.preco || 25)
-      }));
-
+    // RF01, RF11 & RF12: Reunir espaços e serviços com tarifas sem produtos e com produtos básicos
     const espacosSalao = (state.espacos || [])
       .filter(e => e.id_salao == salaoId)
-      .map(e => ({
-        id: `esp_${e.id_espaco}`,
-        id_espaco: e.id_espaco,
-        nome: e.tipo_espaco,
-        preco_hora: parseFloat(e.preco_hora || 25)
-      }));
+      .map(e => {
+        const base = parseFloat(e.preco_hora_sem_produtos || e.preco_hora || 25);
+        const comProd = (e.preco_hora_com_produtos !== null && e.preco_hora_com_produtos !== undefined && e.preco_hora_com_produtos !== '')
+          ? parseFloat(e.preco_hora_com_produtos)
+          : Math.round(base * 1.4 * 100) / 100;
+        return {
+          id: `esp_${e.id_espaco}`,
+          id_espaco: e.id_espaco,
+          nome: e.tipo_espaco,
+          preco_sem_produtos: base,
+          preco_com_produtos: comProd
+        };
+      });
 
-    // Combinar sem duplicar nomes
+    const servicosSalao = (window.appState.getServicosByUsuario ? window.appState.getServicosByUsuario(salaoId) : [])
+      .map(s => {
+        const base = parseFloat(s.preco || 25);
+        return {
+          id: `srv_${s.id_servico}`,
+          id_espaco: espaco.id_espaco,
+          nome: s.nome,
+          preco_sem_produtos: base,
+          preco_com_produtos: Math.round(base * 1.4 * 100) / 100
+        };
+      });
+
     const opcoesServico = [];
     const vistos = new Set();
     [...espacosSalao, ...servicosSalao].forEach(opt => {
@@ -236,81 +246,114 @@ window.UI = {
     });
 
     if (opcoesServico.length === 0) {
+      const base = parseFloat(espaco.preco_hora_sem_produtos || espaco.preco_hora || 25);
       opcoesServico.push({
         id: `esp_${espaco.id_espaco}`,
         id_espaco: espaco.id_espaco,
         nome: espaco.tipo_espaco,
-        preco_hora: parseFloat(espaco.preco_hora || 25)
+        preco_sem_produtos: base,
+        preco_com_produtos: parseFloat(espaco.preco_hora_com_produtos || Math.round(base * 1.4 * 100) / 100)
       });
     }
 
     const selecionadoInicial = opcoesServico.find(o => o.id === `esp_${espaco.id_espaco}`) || opcoesServico[0];
     window._reservaEspacoOptions = opcoesServico;
+    window._reservaModalidadeSelecionada = 'sem_produtos';
 
     this.openModal(`
-      <h3 class="modal-title">Reservar no Salão Parceiro</h3>
-      <p class="modal-description">RF01 & RF02 • Selecione qual serviço/espaço do salão deseja e por quanto tempo (cobrança por hora).</p>
+      <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
+        <h3 class="modal-title">Reservar no Salão Parceiro</h3>
+        <p class="modal-description">RF11 • Escolha o espaço, a modalidade de produtos e o tempo em horas.</p>
 
-      <div style="background: var(--bg-subtle); padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 14px;">
-        <div class="flex justify-between items-center">
-          <span class="text-xs text-secondary">Salão Parceiro:</span>
-          <strong class="text-sm text-primary">🏢 ${nomeSalao}</strong>
+        <div style="background: var(--bg-subtle); padding: 10px 12px; border-radius: var(--radius-sm); margin-bottom: 12px;">
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-secondary">Salão Parceiro:</span>
+            <strong class="text-sm text-primary">🏢 ${nomeSalao}</strong>
+          </div>
         </div>
-      </div>
 
-      <!-- RF01: Seleção do Serviço/Espaço do Salão Parceiro -->
-      <div class="form-group" style="margin-bottom: 12px;">
-        <label class="form-label">1. Qual serviço / espaço do Salão você deseja?</label>
-        <select id="reserva-servico-select" onchange="window.atualizarCalculoReservaSalao()"
-          style="width: 100%; padding: 11px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.88rem; font-weight: 600;">
-          ${opcoesServico.map(opt => `
-            <option value="${opt.id}" ${opt.id === selecionadoInicial.id ? 'selected' : ''}>
-              ${opt.nome} — R$ ${opt.preco_hora.toFixed(2)}/hora
-            </option>
-          `).join('')}
-        </select>
-      </div>
-
-      <!-- RF01 & RF02: Seleção de Duração em Horas -->
-      <div class="form-group" style="margin-bottom: 14px;">
-        <label class="form-label">2. Por quanto tempo deseja utilizar? (Cobrança por Hora)</label>
-        <select id="reserva-duracao-select" onchange="window.atualizarCalculoReservaSalao()"
-          style="width: 100%; padding: 11px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.88rem; font-weight: 600;">
-          <option value="1" selected>1 hora</option>
-          <option value="1.5">1 hora e 30 minutos (1,5h)</option>
-          <option value="2">2 horas</option>
-          <option value="2.5">2 horas e 30 minutos (2,5h)</option>
-          <option value="3">3 horas</option>
-          <option value="4">4 horas</option>
-          <option value="5">5 horas</option>
-          <option value="6">6 horas</option>
-        </select>
-      </div>
-
-      <!-- Resumo Financeiro Dinâmico -->
-      <div style="background: linear-gradient(135deg, rgba(13,148,136,0.08), rgba(16,185,129,0.08)); border: 1.5px solid var(--primary-teal); padding: 14px; border-radius: var(--radius-sm); margin-bottom: 14px;">
-        <div class="flex justify-between" style="margin-bottom: 4px; font-size: 0.8rem;">
-          <span class="text-secondary">Tarifa por Hora:</span>
-          <strong id="reserva-preco-hora-txt">R$ ${selecionadoInicial.preco_hora.toFixed(2)}/h</strong>
+        <!-- 1. Seleção do Espaço / Serviço -->
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label">1. Espaço / Serviço do Salão</label>
+          <select id="reserva-servico-select" onchange="window.atualizarCalculoReservaSalao()"
+            style="width: 100%; padding: 10px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.86rem; font-weight: 600;">
+            ${opcoesServico.map(opt => `
+              <option value="${opt.id}" ${opt.id === selecionadoInicial.id ? 'selected' : ''}>
+                ${opt.nome} — a partir de R$ ${opt.preco_sem_produtos.toFixed(2)}/h
+              </option>
+            `).join('')}
+          </select>
         </div>
-        <div class="flex justify-between" style="margin-bottom: 6px; font-size: 0.8rem;">
-          <span class="text-secondary">Tempo Selecionado:</span>
-          <strong id="reserva-tempo-txt">1 hora</strong>
-        </div>
-        <div class="flex justify-between items-center" style="border-top: 1px dashed var(--border-subtle); padding-top: 8px;">
-          <span class="font-bold text-sm text-primary">Total Estimado da Locação:</span>
-          <strong id="reserva-total-txt" class="text-emerald" style="font-size: 1.15rem;">R$ ${selecionadoInicial.preco_hora.toFixed(2)}</strong>
-        </div>
-      </div>
 
-      <div class="badge badge-amber" style="width: 100%; justify-content: center; padding: 8px; margin-bottom: 16px; font-size: 0.76rem;">
-        ⏱ Regra: Você terá 30 minutos de tolerância para comparecer ao salão.
-      </div>
+        <!-- 2. RF11: Escolha da Modalidade (Apenas Espaço vs Espaço + Produtos Básicos) -->
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label">2. Modalidade de Produtos (RF11)</label>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div id="card-mod-sem-produtos" onclick="window.selecionarModalidadeEspaco('sem_produtos')"
+              style="padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; border: 2px solid var(--primary-teal); background: rgba(13,148,136,0.08);">
+              <div class="flex justify-between items-center">
+                <strong class="text-sm text-primary">🪑 Apenas Espaço (Coworking Seco)</strong>
+                <strong id="mod-sem-produtos-preco" class="text-emerald">R$ ${selecionadoInicial.preco_sem_produtos.toFixed(2)}/h</strong>
+              </div>
+              <div class="text-xs text-muted" style="margin-top: 2px;">Apenas estrutura física. Você utiliza 100% dos seus próprios produtos e descartáveis.</div>
+            </div>
 
-      <button class="btn btn-primary" onclick="window.confirmarReservaSalaoPersonalizada(${espaco.id_espaco})">
-        ✓ Confirmar Reserva por Hora
-      </button>
-      <button class="btn btn-ghost" style="margin-top: 8px;" onclick="UI.closeModal()">Cancelar</button>
+            <div id="card-mod-com-produtos" onclick="window.selecionarModalidadeEspaco('com_produtos')"
+              style="padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; border: 2px solid var(--border-light); background: var(--bg-surface);">
+              <div class="flex justify-between items-center">
+                <strong class="text-sm text-primary">🧴 Espaço + Produtos Básicos (Tudo Incluso)</strong>
+                <strong id="mod-com-produtos-preco" class="text-teal">R$ ${selecionadoInicial.preco_com_produtos.toFixed(2)}/h</strong>
+              </div>
+              <div class="text-xs text-muted" style="margin-top: 2px;">Uso liberado da linha básica do salão: shampoo, condicionador, toalhas, capas e descartáveis.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Tempo de Utilização em Horas -->
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label class="form-label">3. Tempo de Utilização (em horas)</label>
+          <select id="reserva-duracao-select" onchange="window.atualizarCalculoReservaSalao()"
+            style="width: 100%; padding: 10px 12px; border-radius: var(--radius-xs); border: 1.5px solid var(--border-light); background: var(--bg-surface); font-size: 0.86rem; font-weight: 600;">
+            <option value="1" selected>1 hora</option>
+            <option value="1.5">1 hora e 30 minutos (1,5h)</option>
+            <option value="2">2 horas</option>
+            <option value="2.5">2 horas e 30 minutos (2,5h)</option>
+            <option value="3">3 horas</option>
+            <option value="4">4 horas</option>
+            <option value="5">5 horas</option>
+            <option value="6">6 horas</option>
+          </select>
+        </div>
+
+        <!-- Resumo Financeiro Dinâmico -->
+        <div style="background: linear-gradient(135deg, rgba(13,148,136,0.08), rgba(16,185,129,0.08)); border: 1.5px solid var(--primary-teal); padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 12px;">
+          <div class="flex justify-between" style="margin-bottom: 4px; font-size: 0.78rem;">
+            <span class="text-secondary">Modalidade:</span>
+            <strong id="reserva-mod-txt">Apenas Espaço (Coworking Seco)</strong>
+          </div>
+          <div class="flex justify-between" style="margin-bottom: 4px; font-size: 0.78rem;">
+            <span class="text-secondary">Tarifa Aplicada:</span>
+            <strong id="reserva-preco-hora-txt">R$ ${selecionadoInicial.preco_sem_produtos.toFixed(2)}/h</strong>
+          </div>
+          <div class="flex justify-between" style="margin-bottom: 6px; font-size: 0.78rem;">
+            <span class="text-secondary">Tempo Selecionado:</span>
+            <strong id="reserva-tempo-txt">1 hora</strong>
+          </div>
+          <div class="flex justify-between items-center" style="border-top: 1px dashed var(--border-subtle); padding-top: 8px;">
+            <span class="font-bold text-sm text-primary">Total Estimado da Locação:</span>
+            <strong id="reserva-total-txt" class="text-emerald" style="font-size: 1.15rem;">R$ ${selecionadoInicial.preco_sem_produtos.toFixed(2)}</strong>
+          </div>
+        </div>
+
+        <div class="badge badge-amber" style="width: 100%; justify-content: center; padding: 8px; margin-bottom: 14px; font-size: 0.74rem;">
+          ⏱ Regra: 30 minutos de tolerância. Insumos específicos do salão podem ser lançados no fechamento (RF13).
+        </div>
+
+        <button class="btn btn-primary" onclick="window.confirmarReservaSalaoPersonalizada(${espaco.id_espaco})">
+          ✓ Confirmar Reserva por Hora
+        </button>
+        <button class="btn btn-ghost" style="margin-top: 8px;" onclick="UI.closeModal()">Cancelar</button>
+      </div>
     `);
   },
 
@@ -374,7 +417,7 @@ window.UI = {
   openNovoEspacoModal() {
     this.openModal(`
       <h3 class="modal-title">Cadastrar Novo Espaço Ocioso</h3>
-      <p class="modal-description">Rentabilize cadeiras e macas livres no seu salão.</p>
+      <p class="modal-description">RF12 • Defina a tarifa base (Coworking Seco) e a tarifa opcional com produtos básicos inclusos.</p>
 
       <form id="form-novo-espaco" onsubmit="event.preventDefault(); UI.salvarNovoEspaco();">
         <div class="form-group">
@@ -383,8 +426,13 @@ window.UI = {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Valor de Locação por Hora (R$/h)</label>
-          <input type="number" step="0.50" id="novo-preco-espaco" placeholder="Ex: 25.00" required />
+          <label class="form-label">🪑 Modalidade 1 — Apenas Espaço / Coworking Seco (R$/h)</label>
+          <input type="number" step="0.50" min="1" id="novo-preco-espaco" placeholder="Ex: 25.00" required />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">🧴 Modalidade 2 — Espaço + Produtos Básicos (R$/h - Opcional)</label>
+          <input type="number" step="0.50" min="1" id="novo-preco-espaco-produtos" placeholder="Ex: 38.00 (shampoo, toalhas, descartáveis)" />
         </div>
 
         <button type="submit" class="btn btn-emerald" style="margin-top: 10px;">
@@ -400,12 +448,20 @@ window.UI = {
   salvarNovoEspaco() {
     const tipo = document.getElementById('novo-tipo-espaco').value;
     const preco = document.getElementById('novo-preco-espaco').value;
+    const precoProdEl = document.getElementById('novo-preco-espaco-produtos');
+    const precoComProdutos = precoProdEl && precoProdEl.value ? parseFloat(precoProdEl.value) : null;
 
     if (!tipo || !preco) return;
+    if (precoComProdutos !== null && precoComProdutos < parseFloat(preco)) {
+      this.showToast('A tarifa com produtos inclusos deve ser maior ou igual à tarifa base.', 'error');
+      return;
+    }
 
     window.appState.adicionarEspaco({
       tipo_espaco: tipo,
-      preco_hora: preco
+      preco_hora: preco,
+      preco_hora_sem_produtos: preco,
+      preco_hora_com_produtos: precoComProdutos
     });
 
     this.closeModal();
@@ -1010,6 +1066,23 @@ window.executarRecusarSolicitacao = async function(idAtendimento) {
   }
 };
 
+window.selecionarModalidadeEspaco = function(modalidade) {
+  window._reservaModalidadeSelecionada = modalidade === 'com_produtos' ? 'com_produtos' : 'sem_produtos';
+  const cardSem = document.getElementById('card-mod-sem-produtos');
+  const cardCom = document.getElementById('card-mod-com-produtos');
+  if (cardSem) {
+    const active = window._reservaModalidadeSelecionada === 'sem_produtos';
+    cardSem.style.borderColor = active ? 'var(--primary-teal)' : 'var(--border-light)';
+    cardSem.style.background = active ? 'rgba(13,148,136,0.08)' : 'var(--bg-surface)';
+  }
+  if (cardCom) {
+    const active = window._reservaModalidadeSelecionada === 'com_produtos';
+    cardCom.style.borderColor = active ? 'var(--primary-teal)' : 'var(--border-light)';
+    cardCom.style.background = active ? 'rgba(13,148,136,0.08)' : 'var(--bg-surface)';
+  }
+  window.atualizarCalculoReservaSalao();
+};
+
 window.atualizarCalculoReservaSalao = function() {
   const selSrv = document.getElementById('reserva-servico-select');
   const selDur = document.getElementById('reserva-duracao-select');
@@ -1019,14 +1092,22 @@ window.atualizarCalculoReservaSalao = function() {
   const escolhido = opts.find(o => o.id === selSrv.value) || opts[0];
   if (!escolhido) return;
 
+  const modalidade = window._reservaModalidadeSelecionada || 'sem_produtos';
+  const precoHora = modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos;
   const horas = parseFloat(selDur.value) || 1;
-  const total = Math.round(escolhido.preco_hora * horas * 100) / 100;
+  const total = Math.round(precoHora * horas * 100) / 100;
 
+  const pSem = document.getElementById('mod-sem-produtos-preco');
+  const pCom = document.getElementById('mod-com-produtos-preco');
+  const modTxt = document.getElementById('reserva-mod-txt');
   const pTxt = document.getElementById('reserva-preco-hora-txt');
   const tTxt = document.getElementById('reserva-tempo-txt');
   const totTxt = document.getElementById('reserva-total-txt');
 
-  if (pTxt) pTxt.textContent = `R$ ${escolhido.preco_hora.toFixed(2)}/h`;
+  if (pSem) pSem.textContent = `R$ ${escolhido.preco_sem_produtos.toFixed(2)}/h`;
+  if (pCom) pCom.textContent = `R$ ${escolhido.preco_com_produtos.toFixed(2)}/h`;
+  if (modTxt) modTxt.textContent = modalidade === 'com_produtos' ? 'Espaço + Produtos Básicos (Tudo Incluso)' : 'Apenas Espaço (Coworking Seco)';
+  if (pTxt) pTxt.textContent = `R$ ${precoHora.toFixed(2)}/h`;
   if (tTxt) tTxt.textContent = horas === 1 ? '1 hora' : `${horas} horas`;
   if (totTxt) totTxt.textContent = `R$ ${total.toFixed(2)}`;
 };
@@ -1036,21 +1117,26 @@ window.confirmarReservaSalaoPersonalizada = async function(fallbackEspacoId) {
   const selDur = document.getElementById('reserva-duracao-select');
   const opts = window._reservaEspacoOptions || [];
   const escolhido = opts.find(o => o.id === (selSrv && selSrv.value)) || opts[0];
+  const modalidade = window._reservaModalidadeSelecionada || 'sem_produtos';
   const horas = parseFloat((selDur && selDur.value) || 1);
 
   const idEspacoAlvo = (escolhido && escolhido.id_espaco) || fallbackEspacoId;
   const nomeServico = (escolhido && escolhido.nome) || 'Espaço no Salão';
-  const precoHora = (escolhido && escolhido.preco_hora) || 25;
+  const precoHora = escolhido
+    ? (modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos)
+    : 25;
   const total = Math.round(precoHora * horas * 100) / 100;
 
   await window.appState.toggleEspacoStatus(idEspacoAlvo, {
     duracao_horas: horas,
+    modalidade_espaco: modalidade,
     servico_selecionado: nomeServico,
     preco_hora_override: precoHora
   });
 
   UI.closeModal();
-  UI.showToast(`Reservado: ${nomeServico} por ${horas}h (R$ ${total.toFixed(2)})! Timer de 30min ativado.`, 'success');
+  const modLabel = modalidade === 'com_produtos' ? 'Com Produtos Inclusos' : 'Apenas Espaço';
+  UI.showToast(`Reservado: ${nomeServico} (${modLabel}) por ${horas}h — R$ ${total.toFixed(2)}!`, 'success');
   if (window.router) window.router.renderCurrentRoute();
 };
 

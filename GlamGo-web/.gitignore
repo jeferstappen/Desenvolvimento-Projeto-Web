@@ -11,3 +11,7 @@ database/*.db-shm
 .DS_Store
 Thumbs.db
 node_modules/
+
+# User uploaded profile photos (runtime)
+uploads/avatars/*
+!uploads/avatars/.gitkeep

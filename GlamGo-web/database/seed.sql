@@ -33,13 +33,13 @@ VALUES
 
 (104, 'Beatriz Ramos', 'beatriz.ramos@email.com', 'a1b2c3d4e5f60718:2d54e4c9f131aef71a62d08a5cb33a69a0a030b65f3f019f39542a17cb6ec272', 'Freelancer', 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80', 'Hair Stylist & Coloração', 5.0, 220.00, 'Ambos', -23.55500000, -46.65000000, 1, 1400.00, 220.00, 0.00);
 
--- Inserção de Espaços Ociosos Anunciados pelos Salões Parceiros
-INSERT OR IGNORE INTO espaco (id_espaco, id_salao, id_freelancer_reserva, tipo_espaco, preco_hora, status, foto, visualizacoes_hoje, tempo_reserva_segundos)
+-- Inserção de Espaços Ociosos Anunciados pelos Salões Parceiros (RF12: Sem Produtos vs Com Produtos Básicos)
+INSERT OR IGNORE INTO espaco (id_espaco, id_salao, id_freelancer_reserva, tipo_espaco, preco_hora, preco_hora_sem_produtos, preco_hora_com_produtos, status, foto, visualizacoes_hoje, tempo_reserva_segundos)
 VALUES 
-(1, 3, 2, 'Cadeira de Cabelo', 25.00, 'Reservado', 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80', 14, 1800),
-(2, 3, NULL, 'Maca de Estética', 30.00, 'Disponível', 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&auto=format&fit=crop&q=80', 12, 1800),
-(3, 4, NULL, 'Bancada de Maquiagem', 20.00, 'Disponível', 'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=200&auto=format&fit=crop&q=80', 8, 1800),
-(4, 4, NULL, 'Lavatório & Escovação', 22.00, 'Disponível', 'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=200&auto=format&fit=crop&q=80', 5, 1800);
+(1, 3, 2, 'Cadeira de Cabelo', 25.00, 25.00, 38.00, 'Reservado', 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80', 14, 1800),
+(2, 3, NULL, 'Maca de Estética', 30.00, 30.00, 45.00, 'Disponível', 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&auto=format&fit=crop&q=80', 12, 1800),
+(3, 4, NULL, 'Bancada de Maquiagem', 20.00, 20.00, 32.00, 'Disponível', 'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=200&auto=format&fit=crop&q=80', 8, 1800),
+(4, 4, NULL, 'Lavatório & Escovação', 22.00, 22.00, 35.00, 'Disponível', 'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=200&auto=format&fit=crop&q=80', 5, 1800);
 
 -- Inserção de Histórico de Atendimentos
 INSERT OR IGNORE INTO atendimento (id_atendimento, id_cliente, id_freelancer, id_espaco, servico, tipo, status, distancia_km, previsao_chegada, valor_total, taxa_salao, taxa_plataforma, valor_liquido, data_atendimento)

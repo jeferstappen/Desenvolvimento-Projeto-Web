@@ -93,6 +93,14 @@ window.API = {
     });
   },
 
+  // RF24 & RNF09: Upload de foto de perfil após validação facial biométrica
+  async uploadAvatar(userId, { imageData, mimeType, biometricValidation }) {
+    return this.request(`/usuarios/${userId}/avatar`, {
+      method: 'POST',
+      body: JSON.stringify({ imageData, mimeType, biometricValidation })
+    });
+  },
+
   // Profissionais com cálculo geográfico Haversine (RF03, RF04, RNF01)
   async getNearbyProfessionals(params = {}) {
     const qs = new URLSearchParams(params).toString();
@@ -118,6 +126,7 @@ window.API = {
       body: JSON.stringify({
         id_freelancer: idFreelancer,
         duracao_horas: options.duracao_horas || 1,
+        modalidade_espaco: options.modalidade_espaco || 'sem_produtos',
         servico_selecionado: options.servico_selecionado || null,
         preco_hora_override: options.preco_hora_override || null
       })
@@ -150,11 +159,11 @@ window.API = {
     });
   },
 
-  // RF03: Finalizar serviço com serviços adicionais
-  async finalizarAtendimento(idAtendimento, servicos_adicionais = []) {
+  // RF03 & RF13: Finalizar serviço com serviços adicionais e insumos específicos do salão
+  async finalizarAtendimento(idAtendimento, servicos_adicionais = [], insumos_salao = []) {
     return this.request(`/atendimentos/${idAtendimento}/finalizar`, {
       method: 'PUT',
-      body: JSON.stringify({ servicos_adicionais })
+      body: JSON.stringify({ servicos_adicionais, insumos_salao })
     });
   },
 

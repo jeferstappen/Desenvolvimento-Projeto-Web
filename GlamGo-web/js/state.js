@@ -168,6 +168,8 @@ const defaultState = {
       nome_salao: 'Studio Elegance Jardins',
       tipo_espaco: 'Cadeira de Cabelo',
       preco_hora: 25.00,
+      preco_hora_sem_produtos: 25.00,
+      preco_hora_com_produtos: 38.00,
       status: 'Reservado',
       distanciaKm: 1.2,
       horario_proximo: '14:30',
@@ -179,6 +181,8 @@ const defaultState = {
       nome_salao: 'Studio Elegance Jardins',
       tipo_espaco: 'Maca de Estética',
       preco_hora: 30.00,
+      preco_hora_sem_produtos: 30.00,
+      preco_hora_com_produtos: 45.00,
       status: 'Disponível',
       distanciaKm: 1.2,
       visualizacoes_hoje: 12,
@@ -190,6 +194,8 @@ const defaultState = {
       nome_salao: 'Belle Époque Paulista',
       tipo_espaco: 'Bancada de Maquiagem',
       preco_hora: 20.00,
+      preco_hora_sem_produtos: 20.00,
+      preco_hora_com_produtos: 32.00,
       status: 'Disponível',
       distanciaKm: 2.8,
       visualizacoes_hoje: 8,
@@ -643,6 +649,7 @@ class StateManager {
           if (u.receita_passiva_mes !== undefined) this.state.currentUser.receitaPassivaMes = parseFloat(u.receita_passiva_mes);
           if (u.telefone) this.state.currentUser.telefone = u.telefone;
           if (u.modalidade) this.state.currentUser.modalidade = u.modalidade;
+          if (u.avatar) this.state.currentUser.avatar = u.avatar;
           if (u.avaliacao !== undefined) this.state.currentUser.avaliacao = parseFloat(u.avaliacao);
 
           const role = this.state.currentRole;
@@ -652,6 +659,7 @@ class StateManager {
             if (u.receita_passiva_mes !== undefined) this.state.rolesData[role].receitaPassivaMes = parseFloat(u.receita_passiva_mes);
             if (u.telefone) this.state.rolesData[role].telefone = u.telefone;
             if (u.modalidade) this.state.rolesData[role].modalidade = u.modalidade;
+            if (u.avatar) this.state.rolesData[role].avatar = u.avatar;
             if (u.avaliacao !== undefined) this.state.rolesData[role].avaliacao = parseFloat(u.avaliacao);
           }
         }
@@ -713,13 +721,19 @@ class StateManager {
   async adicionarEspaco(novoEspaco) {
     const salaoId = (this.state.currentUser && this.state.currentUser.id_usuario) || 3;
     const salaoNome = (this.state.currentUser && this.state.currentUser.nome_completo) || 'Studio Elegance Jardins';
+    const precoBase = parseFloat(novoEspaco.preco_hora_sem_produtos || novoEspaco.preco_hora);
+    const precoComProdutos = (novoEspaco.preco_hora_com_produtos !== undefined && novoEspaco.preco_hora_com_produtos !== null && novoEspaco.preco_hora_com_produtos !== '')
+      ? parseFloat(novoEspaco.preco_hora_com_produtos)
+      : null;
 
     const espacoLocal = {
       id_espaco: Date.now(),
       id_salao: salaoId,
       nome_salao: salaoNome,
       tipo_espaco: novoEspaco.tipo_espaco,
-      preco_hora: parseFloat(novoEspaco.preco_hora),
+      preco_hora: precoBase,
+      preco_hora_sem_produtos: precoBase,
+      preco_hora_com_produtos: precoComProdutos,
       status: 'Disponível',
       distanciaKm: 1.5,
       visualizacoes_hoje: 1,
@@ -733,11 +747,15 @@ class StateManager {
         const res = await window.API.createEspaco({
           id_salao: salaoId,
           tipo_espaco: novoEspaco.tipo_espaco,
-          preco_hora: novoEspaco.preco_hora,
+          preco_hora: precoBase,
+          preco_hora_sem_produtos: precoBase,
+          preco_hora_com_produtos: precoComProdutos,
           foto: novoEspaco.foto
         });
         if (res && res.espaco) {
           espacoLocal.id_espaco = res.espaco.id_espaco;
+          espacoLocal.preco_hora_sem_produtos = res.espaco.preco_hora_sem_produtos;
+          espacoLocal.preco_hora_com_produtos = res.espaco.preco_hora_com_produtos;
           this.saveState();
         }
       } catch (e) {
@@ -752,9 +770,14 @@ class StateManager {
       espaco.status = espaco.status === 'Disponível' ? 'Reservado' : 'Disponível';
       if (espaco.status === 'Reservado') {
         const duracaoHoras = parseFloat(options.duracao_horas) || 1;
-        const precoHora = parseFloat(options.preco_hora_override || espaco.preco_hora || 0);
+        const modalidade = options.modalidade_espaco || 'sem_produtos';
+        const precoPadrao = modalidade === 'com_produtos' && espaco.preco_hora_com_produtos
+          ? parseFloat(espaco.preco_hora_com_produtos)
+          : parseFloat(espaco.preco_hora_sem_produtos || espaco.preco_hora || 0);
+        const precoHora = parseFloat(options.preco_hora_override || precoPadrao);
         const servicoNome = options.servico_selecionado || espaco.tipo_espaco;
         espaco.duracao_horas = duracaoHoras;
+        espaco.modalidade_reserva = modalidade;
         espaco.servico_selecionado = servicoNome;
         espaco.valor_reserva_total = Math.round(precoHora * duracaoHoras * 100) / 100;
 
@@ -763,6 +786,7 @@ class StateManager {
             id_espaco: espaco.id_espaco,
             nome_salao: espaco.nome_salao,
             servico_selecionado: servicoNome,
+            modalidade_espaco: modalidade,
             duracao_horas: duracaoHoras,
             valor_total: espaco.valor_reserva_total,
             tempoRestanteSegundos: 1800
@@ -786,7 +810,7 @@ class StateManager {
     }
   }
 
-  async finalizarAtendimentoAtual(servicosAdicionais = [], idAtendimentoAlvo = null) {
+  async finalizarAtendimentoAtual(servicosAdicionais = [], idAtendimentoAlvo = null, insumosSalao = []) {
     const atual = idAtendimentoAlvo
       ? this.state.atendimentos.find(a => a.id_atendimento == idAtendimentoAlvo)
       : this.state.atendimentos.find(a => a.status === 'Em Andamento');
@@ -794,11 +818,11 @@ class StateManager {
     if (!atual) return null;
 
     const extras = Array.isArray(servicosAdicionais) ? servicosAdicionais : [];
-    const valorExtras = extras.reduce((acc, item) => acc + (parseFloat(item.preco) || 0), 0);
+    const insumos = Array.isArray(insumosSalao) ? insumosSalao : [];
 
     if (window.API) {
       try {
-        const res = await window.API.finalizarAtendimento(atual.id_atendimento, extras);
+        const res = await window.API.finalizarAtendimento(atual.id_atendimento, extras, insumos);
         if (res && res.atendimento) {
           Object.assign(atual, res.atendimento);
           atual.status = 'Concluído';
@@ -812,17 +836,27 @@ class StateManager {
       }
     }
 
-    // Fallback local
-    const novoTotal = Math.round((parseFloat(atual.valor_total || 0) + valorExtras) * 100) / 100;
+    // Fallback local com Modalidade 3 (Insumos Específicos do Salão repassados diretamente ao Salão)
+    const todosItens = [
+      ...extras,
+      ...insumos.map(i => ({ ...i, origem: 'salao' }))
+    ];
+    const valorExtrasFree = todosItens.filter(i => i.origem !== 'salao').reduce((acc, item) => acc + (parseFloat(item.preco) || 0), 0);
+    const valorInsumosSalao = todosItens.filter(i => i.origem === 'salao').reduce((acc, item) => acc + (parseFloat(item.preco) || 0), 0);
+
+    const valorOriginal = parseFloat(atual.valor_total || 0);
+    const novoTotal = Math.round((valorOriginal + valorExtrasFree + valorInsumosSalao) * 100) / 100;
     const taxaPct = this.getTaxaPlataformaPercentual();
-    const taxaPlat = Math.round(novoTotal * (taxaPct / 100) * 100) / 100;
-    const taxaSalao = parseFloat(atual.taxa_salao || 0);
+    const taxaPlat = Math.round((valorOriginal + valorExtrasFree) * (taxaPct / 100) * 100) / 100;
+    const taxaSalao = Math.round((parseFloat(atual.taxa_salao || 0) + valorInsumosSalao) * 100) / 100;
+
     atual.valor_total = novoTotal;
+    atual.taxa_salao = taxaSalao;
     atual.taxa_plataforma = taxaPlat;
     atual.valor_liquido = Math.round((novoTotal - taxaSalao - taxaPlat) * 100) / 100;
-    if (extras.length > 0) {
-      atual.servico = `${atual.servico} + ${extras.map(e => e.nome).join(' + ')}`;
-      atual.servicos_adicionais_json = JSON.stringify(extras);
+    if (todosItens.length > 0) {
+      atual.servico = `${atual.servico} + ${todosItens.map(e => e.origem === 'salao' ? `${e.nome} (Insumo Salão)` : e.nome).join(' + ')}`;
+      atual.servicos_adicionais_json = JSON.stringify(todosItens);
     }
     atual.status = 'Concluído';
     atual.status_pagamento = 'Pendente';

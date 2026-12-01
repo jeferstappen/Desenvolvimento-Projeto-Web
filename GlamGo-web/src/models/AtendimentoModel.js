@@ -20,6 +20,7 @@ class AtendimentoModel {
     id_salao = null,
     servico,
     tipo = 'No Salão',
+    modalidade_espaco = null,
     status = 'Pendente',
     valor_total,
     taxa_salao = 0.0,
@@ -35,13 +36,20 @@ class AtendimentoModel {
     const statusAtendimento = status || 'Pendente';
 
     let salaoIdEfetivo = id_salao || null;
-    if (!salaoIdEfetivo && id_espaco) {
+    let modalidadeEspacoFinal = modalidade_espaco || null;
+    if (id_espaco) {
       const esp = EspacoModel.findById(id_espaco);
-      if (esp && esp.id_salao) salaoIdEfetivo = esp.id_salao;
+      if (esp) {
+        if (!salaoIdEfetivo && esp.id_salao) salaoIdEfetivo = esp.id_salao;
+        if (!modalidadeEspacoFinal && esp.modalidade_reserva) modalidadeEspacoFinal = esp.modalidade_reserva;
+      }
     }
     if (!salaoIdEfetivo && tipo === 'No Salão') {
       const prestador = UsuarioModel.findById(id_freelancer);
       salaoIdEfetivo = (prestador && prestador.tipo_perfil === 'Salao') ? prestador.id_usuario : 3;
+    }
+    if (!modalidadeEspacoFinal && tipo === 'No Salão') {
+      modalidadeEspacoFinal = 'sem_produtos';
     }
     
     // Obter taxa da plataforma configurada (default 10%)
@@ -57,12 +65,12 @@ class AtendimentoModel {
 
     const sql = `
       INSERT INTO atendimento (
-        id_cliente, id_freelancer, id_espaco, id_salao, servico, tipo,
+        id_cliente, id_freelancer, id_espaco, id_salao, servico, tipo, modalidade_espaco,
         status, distancia_km, previsao_chegada, valor_total,
         taxa_salao, taxa_plataforma, valor_liquido, data_atendimento,
         data_agendamento, hora_agendamento, duracao_minutos, servicos_adicionais_json,
         status_pagamento
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendente')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendente')
     `;
 
     const result = db.run(sql, [
@@ -72,6 +80,7 @@ class AtendimentoModel {
       salaoIdEfetivo,
       servico,
       tipo,
+      modalidadeEspacoFinal,
       statusAtendimento,
       distancia_km,
       previsao_chegada,
@@ -176,23 +185,47 @@ class AtendimentoModel {
   }
 
   /**
-   * RF03: Finalizar atendimento permitindo adicionar serviços adicionais antes de encerrar
+   * RF03 & RF13 (Modalidade 3 - Insumos Específicos do Salão):
+   * Permite adicionar serviços extras da freelancer E insumos específicos do salão antes de encerrar.
+   * Insumos específicos do salão (origem === 'salao') são somados e repassados DIRETAMENTE ao salão no Split Payment!
    */
-  static finalizarComAdicionais(id, { servicos_adicionais = [] } = {}) {
+  static finalizarComAdicionais(id, { servicos_adicionais = [], insumos_salao = [] } = {}) {
     const atendimento = this.findById(id);
     if (!atendimento) throw new Error('Atendimento não encontrado');
 
-    const listaAdicionais = Array.isArray(servicos_adicionais) ? servicos_adicionais : [];
-    const valorAdicionalTotal = listaAdicionais.reduce((acc, item) => acc + (parseFloat(item.preco) || 0), 0);
+    const listaGeral = Array.isArray(servicos_adicionais) ? servicos_adicionais : [];
+    const listaInsumosExplicitos = Array.isArray(insumos_salao)
+      ? insumos_salao.map(item => ({ ...item, origem: 'salao', tipo_item: 'insumo_salao' }))
+      : [];
 
-    const novoValorTotal = Math.round((parseFloat(atendimento.valor_total) + valorAdicionalTotal) * 100) / 100;
-    const taxaSalao = parseFloat(atendimento.taxa_salao || 0);
+    const todosNovosItens = [...listaGeral, ...listaInsumosExplicitos].map(item => ({
+      nome: item.nome,
+      preco: parseFloat(item.preco) || 0,
+      origem: item.origem === 'salao' || item.tipo_item === 'insumo_salao' ? 'salao' : 'freelancer',
+      adicionado_pos_termino: true
+    }));
+
+    const valorExtrasFreelancer = todosNovosItens
+      .filter(i => i.origem !== 'salao')
+      .reduce((acc, item) => acc + item.preco, 0);
+
+    const valorInsumosSalao = todosNovosItens
+      .filter(i => i.origem === 'salao')
+      .reduce((acc, item) => acc + item.preco, 0);
+
+    const valorOriginal = parseFloat(atendimento.valor_total || 0);
+    const novoValorTotal = Math.round((valorOriginal + valorExtrasFreelancer + valorInsumosSalao) * 100) / 100;
+    const taxaSalaoOriginal = parseFloat(atendimento.taxa_salao || 0);
+    // Modalidade 3: Valor dos insumos específicos do salão somado e repassado diretamente ao salão
+    const novaTaxaSalao = Math.round((taxaSalaoOriginal + valorInsumosSalao) * 100) / 100;
 
     const configRow = db.queryOne("SELECT valor FROM configuracao_plataforma WHERE chave = 'taxa_plataforma_percentual'");
     const taxaPercent = configRow ? parseFloat(configRow.valor) : config.DEFAULT_PLATFORM_FEE_PERCENT;
 
-    const novaTaxaPlataforma = Math.round(novoValorTotal * (taxaPercent / 100) * 100) / 100;
-    const novoValorLiquido = Math.round((novoValorTotal - taxaSalao - novaTaxaPlataforma) * 100) / 100;
+    // Taxa da plataforma incide sobre os serviços (valor original + extras freelancer), preservando 100% do repasse do insumo ao salão
+    const baseServicos = valorOriginal + valorExtrasFreelancer;
+    const novaTaxaPlataforma = Math.round(baseServicos * (taxaPercent / 100) * 100) / 100;
+    const novoValorLiquido = Math.round((novoValorTotal - novaTaxaSalao - novaTaxaPlataforma) * 100) / 100;
 
     // Preservar adicionais já existentes e anexar os novos
     let existentes = [];
@@ -203,27 +236,24 @@ class AtendimentoModel {
       existentes = [];
     }
 
-    const todosAdicionais = [...existentes, ...listaAdicionais.map(a => ({
-      nome: a.nome,
-      preco: parseFloat(a.preco) || 0,
-      adicionado_pos_termino: true
-    }))];
+    const todosAdicionais = [...existentes, ...todosNovosItens];
 
-    const novoServicoTexto = listaAdicionais.length > 0
-      ? `${atendimento.servico} + ${listaAdicionais.map(a => a.nome).join(' + ')}`
+    const novoServicoTexto = todosNovosItens.length > 0
+      ? `${atendimento.servico} + ${todosNovosItens.map(a => a.origem === 'salao' ? `${a.nome} (Insumo Salão)` : a.nome).join(' + ')}`
       : atendimento.servico;
 
     db.run(
       `UPDATE atendimento
        SET servico = ?,
            valor_total = ?,
+           taxa_salao = ?,
            taxa_plataforma = ?,
            valor_liquido = ?,
            servicos_adicionais_json = ?,
            status_pagamento = COALESCE(status_pagamento, 'Pendente'),
            concluido_em = CURRENT_TIMESTAMP
        WHERE id_atendimento = ?`,
-      [novoServicoTexto, novoValorTotal, novaTaxaPlataforma, novoValorLiquido, JSON.stringify(todosAdicionais), id]
+      [novoServicoTexto, novoValorTotal, novaTaxaSalao, novaTaxaPlataforma, novoValorLiquido, JSON.stringify(todosAdicionais), id]
     );
 
     return this.updateStatus(id, 'Concluído');

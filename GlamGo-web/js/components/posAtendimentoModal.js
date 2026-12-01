@@ -36,26 +36,39 @@ function renderFinalizarAtendimentoContent(at) {
   const proId = (state.currentUser && state.currentUser.id_usuario) || at.id_freelancer || 2;
   const catalogo = window.appState.getServicosByUsuario ? window.appState.getServicosByUsuario(proId) : [];
   const valorOriginal = parseFloat(at.valor_total || 0);
-  const valorExtras = window._finalizarExtras.reduce((s, i) => s + parseFloat(i.preco || 0), 0);
-  const novoTotal = valorOriginal + valorExtras;
+  const valorExtrasFree = window._finalizarExtras
+    .filter(i => i.origem !== 'salao')
+    .reduce((s, i) => s + parseFloat(i.preco || 0), 0);
+  const valorInsumosSalao = window._finalizarExtras
+    .filter(i => i.origem === 'salao')
+    .reduce((s, i) => s + parseFloat(i.preco || 0), 0);
+
+  const novoTotal = valorOriginal + valorExtrasFree + valorInsumosSalao;
   const taxaPct = window.appState.getTaxaPlataformaPercentual ? window.appState.getTaxaPlataformaPercentual() : 10;
-  const taxaPlat = Math.round(novoTotal * (taxaPct / 100) * 100) / 100;
-  const taxaSalao = parseFloat(at.taxa_salao || 0);
-  const novoLiquido = Math.round((novoTotal - taxaPlat - taxaSalao) * 100) / 100;
+  const taxaPlat = Math.round((valorOriginal + valorExtrasFree) * (taxaPct / 100) * 100) / 100;
+  const taxaSalaoBase = parseFloat(at.taxa_salao || 0);
+  const novaTaxaSalao = Math.round((taxaSalaoBase + valorInsumosSalao) * 100) / 100;
+  const novoLiquido = Math.round((novoTotal - taxaPlat - novaTaxaSalao) * 100) / 100;
+
+  const insumosRapidosSalao = [
+    { nome: 'Ampola de Tratamento', preco: 45.00 },
+    { nome: 'Coloração Específica', preco: 65.00 },
+    { nome: 'Máscara Profissional', preco: 35.00 }
+  ];
 
   UI.openModal(`
-    <div style="max-height: 84vh; overflow-y: auto; padding-right: 2px;">
+    <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-emerald" style="font-size: 0.68rem;">RF03 • Encerramento de Serviço</span>
+          <span class="badge badge-emerald" style="font-size: 0.68rem;">RF03 & RF13 • Encerramento & Adicionais</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Finalizar Atendimento</h3>
-          <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Houve algum serviço adicional durante o atendimento?</p>
+          <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Lance serviços extras ou insumos específicos do salão antes de fechar:</p>
         </div>
         <button class="btn-ghost" onclick="UI.closeModal()">✕</button>
       </div>
 
       <!-- Resumo Original -->
-      <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 14px; font-size: 0.82rem;">
+      <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 12px; font-size: 0.82rem;">
         <div class="flex justify-between" style="margin-bottom: 4px;">
           <span class="text-secondary">Cliente:</span>
           <strong>${at.cliente_nome || 'Cliente'}</strong>
@@ -70,41 +83,63 @@ function renderFinalizarAtendimentoContent(at) {
         </div>
       </div>
 
-      <!-- Adicionar do Catálogo Rápido -->
-      ${catalogo.length > 0 ? `
-        <div style="margin-bottom: 12px;">
-          <label class="form-label" style="font-size: 0.78rem;">Adicionar do seu catálogo (toque para incluir):</label>
-          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-            ${catalogo.map(s => `
-              <button type="button" class="btn btn-sm btn-secondary" style="font-size: 0.72rem; padding: 5px 9px;"
-                onclick="window.adicionarExtraAtendimento('${(s.nome || '').replace(/'/g, '')}', ${parseFloat(s.preco || 0)})">
-                + ${s.nome} (R$ ${parseFloat(s.preco).toFixed(2)})
-              </button>
-            `).join('')}
-          </div>
+      <!-- MODALIDADE 3 (RF13): Insumos Específicos / Extras do Salão (Repasse Direto ao Salão) -->
+      <div class="surface-card" style="padding: 12px; margin-bottom: 12px; border: 1.5px solid #0D9488; background: rgba(13,148,136,0.04);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <div class="text-xs font-extrabold text-teal">🧴 Insumos Específicos do Salão (RF13)</div>
+          <span class="badge badge-teal" style="font-size: 0.62rem;">100% repassado ao Salão</span>
         </div>
-      ` : ''}
-
-      <!-- Adicionar Serviço Extra Manualmente -->
-      <div class="surface-card" style="padding: 12px; margin-bottom: 14px; border: 1px dashed var(--border-subtle);">
-        <div class="text-xs font-bold text-primary" style="margin-bottom: 8px;">+ Adicionar Serviço Adicional Personalizado</div>
+        <p class="text-xs text-muted" style="margin: 0 0 8px 0; line-height: 1.35;">
+          Utilizou algum produto de alto custo do salão? O valor será somado e repassado diretamente ao Salão Parceiro no Split Payment.
+        </p>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+          ${insumosRapidosSalao.map(ins => `
+            <button type="button" class="btn btn-sm btn-outline-teal" style="font-size: 0.7rem; padding: 4px 8px;"
+              onclick="window.adicionarExtraAtendimento('${ins.nome}', ${ins.preco}, 'salao')">
+              + ${ins.nome} (R$ ${ins.preco.toFixed(0)})
+            </button>
+          `).join('')}
+        </div>
         <div style="display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 6px; align-items: center;">
-          <input type="text" id="extra-servico-nome" placeholder="Ex: Hidratação Express" style="padding: 8px; font-size: 0.8rem;" />
-          <input type="number" id="extra-servico-preco" placeholder="R$ 40.00" step="0.50" min="1" style="padding: 8px; font-size: 0.8rem;" />
-          <button type="button" class="btn btn-sm btn-primary" style="padding: 8px 10px;" onclick="window.adicionarExtraManual()">+</button>
+          <input type="text" id="insumo-salao-nome" placeholder="Ex: Ampola Kérastase" style="padding: 7px 8px; font-size: 0.78rem;" />
+          <input type="number" id="insumo-salao-preco" placeholder="R$ 45.00" step="0.50" min="1" style="padding: 7px 8px; font-size: 0.78rem;" />
+          <button type="button" class="btn btn-sm btn-emerald" style="padding: 7px 10px;" onclick="window.adicionarInsumoSalaoManual()">+</button>
         </div>
       </div>
 
-      <!-- Lista de Serviços Adicionais Incluídos -->
+      <!-- Serviços Adicionais da Freelancer (RF03) -->
+      <div class="surface-card" style="padding: 12px; margin-bottom: 12px; border: 1px dashed var(--border-subtle);">
+        <div class="text-xs font-bold text-primary" style="margin-bottom: 8px;">✂️ Serviços Adicionais da Freelancer (RF03)</div>
+        ${catalogo.length > 0 ? `
+          <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;">
+            ${catalogo.slice(0, 4).map(s => `
+              <button type="button" class="btn btn-sm btn-secondary" style="font-size: 0.7rem; padding: 4px 8px;"
+                onclick="window.adicionarExtraAtendimento('${(s.nome || '').replace(/'/g, '')}', ${parseFloat(s.preco || 0)}, 'freelancer')">
+                + ${s.nome} (R$ ${parseFloat(s.preco).toFixed(0)})
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+        <div style="display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 6px; align-items: center;">
+          <input type="text" id="extra-servico-nome" placeholder="Ex: Hidratação Express" style="padding: 7px 8px; font-size: 0.78rem;" />
+          <input type="number" id="extra-servico-preco" placeholder="R$ 40.00" step="0.50" min="1" style="padding: 7px 8px; font-size: 0.78rem;" />
+          <button type="button" class="btn btn-sm btn-primary" style="padding: 7px 10px;" onclick="window.adicionarExtraManual()">+</button>
+        </div>
+      </div>
+
+      <!-- Lista de Itens Adicionais Incluídos -->
       ${window._finalizarExtras.length > 0 ? `
-        <div style="margin-bottom: 14px;">
+        <div style="margin-bottom: 12px;">
           <div class="text-xs font-bold text-teal" style="text-transform: uppercase; margin-bottom: 6px;">
-            Serviços Adicionais Incluídos (${window._finalizarExtras.length})
+            Itens Adicionais no Fechamento (${window._finalizarExtras.length})
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
             ${window._finalizarExtras.map((ex, idx) => `
-              <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.3); padding: 8px 10px; border-radius: var(--radius-xs); font-size: 0.8rem;">
-                <span>➕ <strong>${ex.nome}</strong></span>
+              <div style="display: flex; justify-content: space-between; align-items: center; background: ${ex.origem === 'salao' ? 'rgba(13,148,136,0.08)' : 'rgba(16,185,129,0.08)'}; border: 1px solid ${ex.origem === 'salao' ? 'rgba(13,148,136,0.35)' : 'rgba(16,185,129,0.3)'}; padding: 8px 10px; border-radius: var(--radius-xs); font-size: 0.78rem;">
+                <div>
+                  <span>${ex.origem === 'salao' ? '🧴' : '✂️'} <strong>${ex.nome}</strong></span>
+                  ${ex.origem === 'salao' ? `<span class="badge badge-teal" style="font-size: 0.6rem; margin-left: 4px; padding: 1px 5px;">Repasse Salão</span>` : ''}
+                </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <strong class="text-emerald">+ R$ ${parseFloat(ex.preco).toFixed(2)}</strong>
                   <button type="button" class="btn-ghost" style="color: #EF4444; padding: 2px 5px;" onclick="window.removerExtraAtendimento(${idx})">✕</button>
@@ -115,15 +150,25 @@ function renderFinalizarAtendimentoContent(at) {
         </div>
       ` : ''}
 
-      <!-- Resumo Financeiro Atualizado -->
-      <div style="background: linear-gradient(135deg, rgba(13,148,136,0.08), rgba(16,185,129,0.08)); border: 1.5px solid var(--primary-teal); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 16px; font-size: 0.8rem;">
-        <div class="flex justify-between" style="margin-bottom: 4px;">
-          <span>Valor Original + Adicionais:</span>
-          <strong>R$ ${valorOriginal.toFixed(2)} + R$ ${valorExtras.toFixed(2)}</strong>
+      <!-- Resumo Financeiro Atualizado (Split Payment) -->
+      <div style="background: linear-gradient(135deg, rgba(13,148,136,0.08), rgba(16,185,129,0.08)); border: 1.5px solid var(--primary-teal); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 14px; font-size: 0.78rem;">
+        <div class="flex justify-between" style="margin-bottom: 3px;">
+          <span>Serviço Base + Extras Freelancer:</span>
+          <strong>R$ ${(valorOriginal + valorExtrasFree).toFixed(2)}</strong>
         </div>
-        <div class="flex justify-between" style="margin-bottom: 4px;">
-          <span class="text-muted">Taxa Plataforma (${taxaPct}%)${taxaSalao > 0 ? ` + Salão (R$ ${taxaSalao.toFixed(2)})` : ''}:</span>
-          <span class="text-muted">- R$ ${(taxaPlat + taxaSalao).toFixed(2)}</span>
+        ${valorInsumosSalao > 0 ? `
+          <div class="flex justify-between" style="margin-bottom: 3px; color: var(--primary-teal);">
+            <span>🧴 Insumos Específicos do Salão (Repasse Direto):</span>
+            <strong>+ R$ ${valorInsumosSalao.toFixed(2)}</strong>
+          </div>
+        ` : ''}
+        <div class="flex justify-between" style="margin-bottom: 3px;">
+          <span class="text-muted">Repasse Salão (${taxaSalaoBase > 0 ? `Locação R$ ${taxaSalaoBase.toFixed(2)} + ` : ''}Insumos R$ ${valorInsumosSalao.toFixed(2)}):</span>
+          <span class="text-muted">- R$ ${novaTaxaSalao.toFixed(2)}</span>
+        </div>
+        <div class="flex justify-between" style="margin-bottom: 3px;">
+          <span class="text-muted">Taxa Plataforma (${taxaPct}%):</span>
+          <span class="text-muted">- R$ ${taxaPlat.toFixed(2)}</span>
         </div>
         <div class="flex justify-between items-center" style="border-top: 1px dashed var(--border-subtle); padding-top: 8px; margin-top: 6px;">
           <div>
@@ -145,10 +190,20 @@ function renderFinalizarAtendimentoContent(at) {
   `);
 }
 
-window.adicionarExtraAtendimento = function(nome, preco) {
-  window._finalizarExtras.push({ nome, preco: parseFloat(preco) || 0 });
+window.adicionarExtraAtendimento = function(nome, preco, origem = 'freelancer') {
+  window._finalizarExtras.push({ nome, preco: parseFloat(preco) || 0, origem });
   const at = (window.appState.getState().atendimentos || []).find(a => a.id_atendimento == window._finalizarAtendimentoId);
   if (at) renderFinalizarAtendimentoContent(at);
+};
+
+window.adicionarInsumoSalaoManual = function() {
+  const nome = document.getElementById('insumo-salao-nome')?.value.trim();
+  const preco = parseFloat(document.getElementById('insumo-salao-preco')?.value);
+  if (!nome || isNaN(preco) || preco <= 0) {
+    UI.showToast('Informe o nome e o valor do insumo específico do salão.', 'error');
+    return;
+  }
+  window.adicionarExtraAtendimento(nome, preco, 'salao');
 };
 
 window.adicionarExtraManual = function() {
@@ -158,7 +213,7 @@ window.adicionarExtraManual = function() {
     UI.showToast('Informe o nome e o valor do serviço adicional.', 'error');
     return;
   }
-  window.adicionarExtraAtendimento(nome, preco);
+  window.adicionarExtraAtendimento(nome, preco, 'freelancer');
 };
 
 window.removerExtraAtendimento = function(idx) {
