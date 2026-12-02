@@ -500,13 +500,23 @@ window.initAdminMapIfPresent = function() {
 
   const state = window.appState ? window.appState.getState() : null;
 
-  // Centro: região de Birigui / SP (centro do projeto)
-  const adminMap = L.map('admin-leaflet-map', { zoomControl: true, scrollWheelZoom: false }).setView([-21.2886, -50.3414], 13);
+  // Centro: IFSP Campus Birigui (Rua Pedro Cavalo, 709 - Residencial Portal da Pérola II, Birigui - SP)
+  const adminMap = L.map('admin-leaflet-map', { zoomControl: true, scrollWheelZoom: false }).setView([-21.249180, -50.315340], 14);
 
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap contributors',
     maxZoom: 18
   }).addTo(adminMap);
+
+  const iconCampus = L.divIcon({
+    className: '',
+    html: `<div style="background: #111827; color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,0.45); border: 2px solid white;">🎓</div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14]
+  });
+  L.marker([-21.249180, -50.315340], { icon: iconCampus })
+    .addTo(adminMap)
+    .bindPopup('<strong>IFSP Campus Birigui</strong><br><small>Rua Pedro Cavalo, 709 - Portal da Pérola II, Birigui - SP</small>');
 
   const iconPro = L.divIcon({
     className: '',
@@ -523,10 +533,10 @@ window.initAdminMapIfPresent = function() {
   });
 
   const profissionais = (state && state.profissionais) ? state.profissionais : [
-    { nome_completo: 'Clara Mendes', especialidade: 'Design de Sobrancelhas', latitude: -21.2860, longitude: -50.3380, avaliacao: 4.8 },
-    { nome_completo: 'Bia Oliveira', especialidade: 'Maquiagem Social', latitude: -21.2920, longitude: -50.3450, avaliacao: 5.0 },
-    { nome_completo: 'Juliana Costa', especialidade: 'Manicure Gel', latitude: -21.2840, longitude: -50.3500, avaliacao: 5.0 },
-    { nome_completo: 'Beatriz Ramos', especialidade: 'Hair Stylist', latitude: -21.2950, longitude: -50.3350, avaliacao: 5.0 }
+    { nome_completo: 'Clara Mendes', especialidade: 'Design de Sobrancelhas', latitude: -21.246800, longitude: -50.312800, avaliacao: 4.8 },
+    { nome_completo: 'Bia Oliveira', especialidade: 'Maquiagem Social', latitude: -21.252800, longitude: -50.313100, avaliacao: 5.0 },
+    { nome_completo: 'Juliana Costa', especialidade: 'Manicure Gel', latitude: -21.247500, longitude: -50.320400, avaliacao: 5.0 },
+    { nome_completo: 'Beatriz Ramos', especialidade: 'Hair Stylist', latitude: -21.255400, longitude: -50.319800, avaliacao: 5.0 }
   ];
 
   profissionais.forEach(pro => {
@@ -547,8 +557,8 @@ window.initAdminMapIfPresent = function() {
   });
 
   const saloes = (state && state.saloes) ? state.saloes : [
-    { nome_completo: 'Studio Elegance Jardins', especialidade: 'Cabelo & Estética', latitude: -21.2890, longitude: -50.3410, avaliacao: 4.9 },
-    { nome_completo: 'Belle Époque', especialidade: 'Maquiagem & Penteados', latitude: -21.2810, longitude: -50.3470, avaliacao: 4.8 }
+    { nome_completo: 'Studio Elegance Jardins', especialidade: 'Cabelo & Estética', latitude: -21.251800, longitude: -50.314100, avaliacao: 4.9 },
+    { nome_completo: 'Belle Époque', especialidade: 'Maquiagem & Penteados', latitude: -21.256200, longitude: -50.321500, avaliacao: 4.8 }
   ];
 
   saloes.forEach(salao => {

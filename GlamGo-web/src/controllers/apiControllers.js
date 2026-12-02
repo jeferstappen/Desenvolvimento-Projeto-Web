@@ -326,8 +326,8 @@ class AuthController {
         cnpj: (perfilLow === 'salao' || perfilLow === 'salão') ? String(cnpj).trim() : null,
         especialidade: especialidade || null,
         modalidade: modalidade || 'Ambos',
-        latitude: latitude || -23.561684,
-        longitude: longitude || -46.655981
+        latitude: latitude || -21.249180,
+        longitude: longitude || -50.315340
       });
 
       return res.status(201).json({
@@ -700,8 +700,8 @@ class ProfissionalController {
   static async listNearby(req, res) {
     try {
       const {
-        latitude = -23.561684,
-        longitude = -46.655981,
+        latitude = -21.249180,
+        longitude = -50.315340,
         raio = config.DEFAULT_RADIUS_KM,
         modalidade = 'todos',
         busca = ''

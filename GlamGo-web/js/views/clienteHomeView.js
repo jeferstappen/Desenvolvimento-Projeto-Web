@@ -317,13 +317,13 @@ window.initMapIfPresent = function() {
   const map = L.map('leaflet-map', {
     zoomControl: false,
     attributionControl: false
-  }).setView([-23.561684, -46.655981], 14);
+  }).setView([-21.249180, -50.315340], 15);
 
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19
   }).addTo(map);
 
-  // Pin do Cliente
+  // Pin do Cliente — IFSP Campus Birigui (Rua Pedro Cavalo, 709 - Residencial Portal da Pérola II, Birigui - SP)
   const userIcon = L.divIcon({
     className: 'custom-user-pin',
     html: `<div style="width: 16px; height: 16px; background: #0D9488; border: 3px solid #FFFFFF; border-radius: 50%; box-shadow: 0 0 10px rgba(13,148,136,0.8);"></div>`,
@@ -331,13 +331,13 @@ window.initMapIfPresent = function() {
     iconAnchor: [8, 8]
   });
 
-  L.marker([-23.561684, -46.655981], { icon: userIcon })
+  L.marker([-21.249180, -50.315340], { icon: userIcon })
     .addTo(map)
-    .bindPopup('<b>Você está aqui</b><br>Raio de busca ativo')
+    .bindPopup('<b>Você está aqui</b><br>IFSP Campus Birigui<br><small>R. Pedro Cavalo, 709 • Portal da Pérola II</small>')
     .openPopup();
 
   // Círculo de 15km / radar visual
-  L.circle([-23.561684, -46.655981], {
+  L.circle([-21.249180, -50.315340], {
     color: '#0D9488',
     fillColor: '#0D9488',
     fillOpacity: 0.08,

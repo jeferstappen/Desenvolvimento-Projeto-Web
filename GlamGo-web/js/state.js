@@ -20,8 +20,8 @@ const defaultState = {
     telefone: '(11) 98765-4321',
     tipo_perfil: 'Cliente',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    latitude: -23.561684,
-    longitude: -46.655981,
+    latitude: -21.249180,
+    longitude: -50.315340,
     saldo: 85.00,
     avaliacao: 5.0,
     isOnline: true
@@ -91,8 +91,8 @@ const defaultState = {
       avaliacao: 4.8,
       distanciaKm: 0.8,
       precoEstimado: 75.00,
-      latitude: -23.563000,
-      longitude: -46.653000,
+      latitude: -21.246800,
+      longitude: -50.312800,
       avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
       isFavorita: true,
       modalidade: 'Ambos'
@@ -104,8 +104,8 @@ const defaultState = {
       avaliacao: 5.0,
       distanciaKm: 1.4,
       precoEstimado: 180.00,
-      latitude: -23.559000,
-      longitude: -46.658000,
+      latitude: -21.252800,
+      longitude: -50.313100,
       avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
       isFavorita: true,
       modalidade: 'Domicilio'
@@ -117,8 +117,8 @@ const defaultState = {
       avaliacao: 5.0,
       distanciaKm: 2.1,
       precoEstimado: 85.00,
-      latitude: -23.565000,
-      longitude: -46.660000,
+      latitude: -21.247500,
+      longitude: -50.320400,
       avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80',
       isFavorita: true,
       modalidade: 'Salao'
@@ -130,8 +130,8 @@ const defaultState = {
       avaliacao: 5.0,
       distanciaKm: 3.5,
       precoEstimado: 220.00,
-      latitude: -23.555000,
-      longitude: -46.650000,
+      latitude: -21.255400,
+      longitude: -50.319800,
       avatar: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80',
       isFavorita: true,
       modalidade: 'Ambos'
@@ -143,27 +143,27 @@ const defaultState = {
       id_usuario: 3,
       nome_completo: 'Studio Elegance Jardins',
       especialidade: 'Cabelo, Manicure & Estética',
-      endereco: 'Al. Santos, 1200 - Jardins',
-      distanciaKm: 1.2,
+      endereco: 'R. Pedro Cavalo, 1120 - Portal da Pérola II, Birigui',
+      distanciaKm: 0.4,
       avaliacao: 4.9,
       totalEspacos: 4,
       avatar: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&auto=format&fit=crop&q=80',
       espacosDisponiveis: ['Cadeira de Cabelo (R$ 25/h)', 'Maca de Estética (R$ 30/h)'],
-      latitude: -23.5645,
-      longitude: -46.6520
+      latitude: -21.251800,
+      longitude: -50.314100
     },
     {
       id_usuario: 4,
       nome_completo: 'Belle Époque Paulista',
       especialidade: 'Maquiagem & Penteados Premium',
-      endereco: 'Av. Paulista, 850 - Bela Vista',
-      distanciaKm: 2.8,
+      endereco: 'Av. Euclides Miragaia, 850 - Centro, Birigui',
+      distanciaKm: 1.1,
       avaliacao: 4.8,
       totalEspacos: 3,
       avatar: 'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=300&auto=format&fit=crop&q=80',
       espacosDisponiveis: ['Bancada de Maquiagem (R$ 20/h)', 'Cadeira de Corte (R$ 35/h)'],
-      latitude: -23.5580,
-      longitude: -46.6590
+      latitude: -21.256200,
+      longitude: -50.321500
     }
   ],
   // Espaços Ociosos em Salões Parceiros (RF07, RF08, RF09)
@@ -517,6 +517,21 @@ class StateManager {
         if (parsed.taxaPlataformaPercentual === undefined) {
           parsed.taxaPlataformaPercentual = 10.0;
         }
+        // Migração automática de coordenadas antigas (São Paulo) para IFSP Campus Birigui
+        const isLegacySpCoord = (lat, lon) => (
+          typeof lat === 'number' && typeof lon === 'number' &&
+          lat <= -23.50 && lat >= -23.62 && lon <= -46.55 && lon >= -46.75
+        );
+        if (parsed.currentUser && isLegacySpCoord(parsed.currentUser.latitude, parsed.currentUser.longitude)) {
+          parsed.currentUser.latitude = -21.249180;
+          parsed.currentUser.longitude = -50.315340;
+        }
+        if (Array.isArray(parsed.profissionais) && parsed.profissionais.some(p => isLegacySpCoord(p.latitude, p.longitude))) {
+          parsed.profissionais = JSON.parse(JSON.stringify(defaultState.profissionais));
+        }
+        if (Array.isArray(parsed.saloes) && parsed.saloes.some(s => isLegacySpCoord(s.latitude, s.longitude))) {
+          parsed.saloes = JSON.parse(JSON.stringify(defaultState.saloes));
+        }
         return parsed;
       }
     } catch (e) {
@@ -557,8 +572,8 @@ class StateManager {
   async syncWithBackend() {
     if (typeof window === 'undefined' || !window.API) return;
     try {
-      const userLat = (this.state.currentUser && this.state.currentUser.latitude) || -23.561684;
-      const userLon = (this.state.currentUser && this.state.currentUser.longitude) || -46.655981;
+      const userLat = (this.state.currentUser && this.state.currentUser.latitude) || -21.249180;
+      const userLon = (this.state.currentUser && this.state.currentUser.longitude) || -50.315340;
 
       const [prosRes, espacosRes, atendsRes, saloesRes] = await Promise.all([
         window.API.getNearbyProfessionals({
@@ -598,14 +613,16 @@ class StateManager {
           id_usuario: s.id_usuario,
           nome_completo: s.nome_completo,
           especialidade: s.especialidade || 'Salão Parceiro Credenciado',
-          endereco: idx === 0 ? 'Al. Santos, 1200 - Jardins' : 'Av. Paulista, 850 - Bela Vista',
-          distanciaKm: idx === 0 ? 1.2 : 2.8,
+          endereco: idx === 0
+            ? 'R. Pedro Cavalo, 1120 - Portal da Pérola II, Birigui'
+            : 'Av. Euclides Miragaia, 850 - Centro, Birigui',
+          distanciaKm: idx === 0 ? 0.4 : 1.1,
           avaliacao: s.avaliacao || 4.9,
           totalEspacos: 4,
           avatar: s.avatar || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&auto=format&fit=crop&q=80',
           espacosDisponiveis: ['Cadeira de Cabelo (R$ 25/h)', 'Maca de Estética (R$ 30/h)'],
-          latitude: s.latitude || -23.5645,
-          longitude: s.longitude || -46.6520
+          latitude: s.latitude || (idx === 0 ? -21.251800 : -21.256200),
+          longitude: s.longitude || (idx === 0 ? -50.314100 : -50.321500)
         }));
       }
 

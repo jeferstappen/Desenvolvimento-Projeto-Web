@@ -27,8 +27,8 @@ class UsuarioModel {
     cpf,
     cnpj,
     telefone,
-    latitude = -23.561684,
-    longitude = -46.655981
+    latitude = -21.249180,
+    longitude = -50.315340
   }) {
     // Normalizar perfil
     const perfisValidos = ['Cliente', 'Freelancer', 'Salao', 'Administrador'];
@@ -206,8 +206,8 @@ class UsuarioModel {
    * Busca e cálculo de profissionais no radar com Haversine (RF03, RF04, RNF01)
    */
   static findNearbyProfessionals({
-    latitude = -23.561684,
-    longitude = -46.655981,
+    latitude = -21.249180,
+    longitude = -50.315340,
     radiusKm = config.DEFAULT_RADIUS_KM,
     modalidade = 'todos',
     busca = ''

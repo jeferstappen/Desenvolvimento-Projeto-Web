@@ -291,6 +291,35 @@ class DatabaseConnection {
         );
       }
     }
+
+    // Migração idempotente de coordenadas legadas (São Paulo -> IFSP Campus Birigui, R. Pedro Cavalo, 709)
+    const biriguiCoordMap = [
+      { id: 1, lat: -21.249180, lon: -50.315340 },
+      { id: 2, lat: -21.251200, lon: -50.317500 },
+      { id: 3, lat: -21.251800, lon: -50.314100 },
+      { id: 4, lat: -21.256200, lon: -50.321500 },
+      { id: 99, lat: -21.249180, lon: -50.315340 },
+      { id: 101, lat: -21.246800, lon: -50.312800 },
+      { id: 102, lat: -21.252800, lon: -50.313100 },
+      { id: 103, lat: -21.247500, lon: -50.320400 },
+      { id: 104, lat: -21.255400, lon: -50.319800 }
+    ];
+    const updateSeedCoord = this.db.prepare(`
+      UPDATE usuario
+      SET latitude = ?, longitude = ?
+      WHERE id_usuario = ?
+        AND latitude BETWEEN -23.62 AND -23.50
+        AND longitude BETWEEN -46.75 AND -46.55
+    `);
+    for (const item of biriguiCoordMap) {
+      updateSeedCoord.run(item.lat, item.lon, item.id);
+    }
+    this.db.prepare(`
+      UPDATE usuario
+      SET latitude = -21.249180, longitude = -50.315340
+      WHERE latitude BETWEEN -23.62 AND -23.50
+        AND longitude BETWEEN -46.75 AND -46.55
+    `).run();
   }
 
   query(sql, params = []) {

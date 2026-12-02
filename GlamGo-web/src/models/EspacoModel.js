@@ -73,8 +73,8 @@ class EspacoModel {
   static findAll({
     id_salao,
     status,
-    latitude = -23.561684,
-    longitude = -46.655981
+    latitude = -21.249180,
+    longitude = -50.315340
   } = {}) {
     let sql = `
       SELECT e.*, u.nome_completo AS nome_salao, u.latitude AS salao_latitude, u.longitude AS salao_longitude
@@ -104,8 +104,8 @@ class EspacoModel {
       const dist = calculateHaversineDistance(
         userLat,
         userLon,
-        parseFloat(esp.salao_latitude || -23.561684),
-        parseFloat(esp.salao_longitude || -46.655981)
+        parseFloat(esp.salao_latitude || -21.249180),
+        parseFloat(esp.salao_longitude || -50.315340)
       );
       return {
         ...esp,

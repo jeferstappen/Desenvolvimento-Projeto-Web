@@ -29,7 +29,7 @@ window.renderSalaoHomeView = function() {
               <span class="badge badge-emerald" style="font-size: 0.75rem;">★ ${parseFloat(salaoData.avaliacao || 4.9).toFixed(1)}</span>
             </div>
             <p class="text-xs text-muted" style="margin: 3px 0 0 0;">
-              📍 ${salaoData.endereco || 'Al. Santos, 1200 - Jardins'}
+              📍 ${salaoData.endereco || 'R. Pedro Cavalo, 1120 - Portal da Pérola II, Birigui'}
             </p>
             <span class="badge badge-teal" style="font-size: 0.65rem; margin-top: 4px; padding: 2px 6px;">
               🏢 Salão Parceiro Credenciado • Lei 13.352/2016

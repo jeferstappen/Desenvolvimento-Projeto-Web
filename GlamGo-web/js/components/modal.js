@@ -571,8 +571,8 @@ window.UI = {
         title: 'Atualização GPS & Radar Haversine (15 km)',
         endpoint: 'PUT /api/usuarios/:id/localizacao & GET /api/profissionais',
         action: async () => {
-          await window.API.updateLocation(1, -23.561684, -46.655981);
-          const res = await window.API.getNearbyProfessionals({ latitude: -23.561684, longitude: -46.655981, raio: 15 });
+          await window.API.updateLocation(1, -21.249180, -50.315340);
+          const res = await window.API.getNearbyProfessionals({ latitude: -21.249180, longitude: -50.315340, raio: 15 });
           const allInside = res.profissionais.every(p => p.distanciaKm <= 15.0);
           if (!allInside) throw new Error('Profissional fora do raio de 15km');
           return `${res.profissionais.length} profissionais no raio de 15km ordenadas por distância`;
