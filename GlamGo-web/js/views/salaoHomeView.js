@@ -71,6 +71,11 @@ window.renderSalaoHomeView = function() {
                   <div class="font-extrabold text-emerald" style="font-size: 1.05rem; color: #16A34A !important;">
                     R$ ${parseFloat(s.preco).toFixed(2)}<span style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted);">/h</span>
                   </div>
+                  ${parseFloat(s.preco_produtos_fixo || 0) > 0 ? `
+                    <div class="text-xs font-bold" style="color: #0D9488; margin-top: 2px;">
+                      🧴 +R$ ${parseFloat(s.preco_produtos_fixo).toFixed(2)} fixo
+                    </div>
+                  ` : ''}
                 </div>
               </div>
 

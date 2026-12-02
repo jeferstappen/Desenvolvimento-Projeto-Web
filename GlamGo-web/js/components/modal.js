@@ -206,11 +206,12 @@ window.UI = {
     const salaoObj = saloes.find(s => s.id_usuario == salaoId);
     const nomeSalao = (salaoObj && salaoObj.nome_completo) || espaco.nome_salao || 'Salão Parceiro';
 
-    // RF01, RF11 & RF12: Reunir espaços e serviços com tarifas sem produtos e com produtos básicos
+    // RF01, RF11 & RF12: Reunir espaços e serviços com tarifas sem produtos e com produtos (por hora ou taxa fixa)
     const espacosSalao = (state.espacos || [])
       .filter(e => e.id_salao == salaoId)
       .map(e => {
         const base = parseFloat(e.preco_hora_sem_produtos || e.preco_hora || 25);
+        const taxaFixa = parseFloat(e.preco_produtos_fixo || 0);
         const comProd = (e.preco_hora_com_produtos !== null && e.preco_hora_com_produtos !== undefined && e.preco_hora_com_produtos !== '')
           ? parseFloat(e.preco_hora_com_produtos)
           : Math.round(base * 1.4 * 100) / 100;
@@ -219,19 +220,22 @@ window.UI = {
           id_espaco: e.id_espaco,
           nome: e.tipo_espaco,
           preco_sem_produtos: base,
-          preco_com_produtos: comProd
+          preco_com_produtos: comProd,
+          preco_produtos_fixo: taxaFixa > 0 ? taxaFixa : 0
         };
       });
 
     const servicosSalao = (window.appState.getServicosByUsuario ? window.appState.getServicosByUsuario(salaoId) : [])
       .map(s => {
         const base = parseFloat(s.preco || 25);
+        const taxaFixa = parseFloat(s.preco_produtos_fixo || 0);
         return {
           id: `srv_${s.id_servico}`,
           id_espaco: espaco.id_espaco,
           nome: s.nome,
           preco_sem_produtos: base,
-          preco_com_produtos: Math.round(base * 1.4 * 100) / 100
+          preco_com_produtos: taxaFixa > 0 ? base : Math.round(base * 1.4 * 100) / 100,
+          preco_produtos_fixo: taxaFixa > 0 ? taxaFixa : 0
         };
       });
 
@@ -252,7 +256,8 @@ window.UI = {
         id_espaco: espaco.id_espaco,
         nome: espaco.tipo_espaco,
         preco_sem_produtos: base,
-        preco_com_produtos: parseFloat(espaco.preco_hora_com_produtos || Math.round(base * 1.4 * 100) / 100)
+        preco_com_produtos: parseFloat(espaco.preco_hora_com_produtos || Math.round(base * 1.4 * 100) / 100),
+        preco_produtos_fixo: parseFloat(espaco.preco_produtos_fixo || 0)
       });
     }
 
@@ -301,10 +306,10 @@ window.UI = {
             <div id="card-mod-com-produtos" onclick="window.selecionarModalidadeEspaco('com_produtos')"
               style="padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; border: 2px solid var(--border-light); background: var(--bg-surface);">
               <div class="flex justify-between items-center">
-                <strong class="text-sm text-primary">🧴 Espaço + Produtos Básicos (Tudo Incluso)</strong>
-                <strong id="mod-com-produtos-preco" class="text-teal">R$ ${selecionadoInicial.preco_com_produtos.toFixed(2)}/h</strong>
+                <strong class="text-sm text-primary">🧴 Espaço + Produtos do Salão</strong>
+                <strong id="mod-com-produtos-preco" class="text-teal">${selecionadoInicial.preco_produtos_fixo > 0 ? `R$ ${selecionadoInicial.preco_sem_produtos.toFixed(2)}/h + R$ ${selecionadoInicial.preco_produtos_fixo.toFixed(2)} fixo` : `R$ ${selecionadoInicial.preco_com_produtos.toFixed(2)}/h`}</strong>
               </div>
-              <div class="text-xs text-muted" style="margin-top: 2px;">Uso liberado da linha básica do salão: shampoo, condicionador, toalhas, capas e descartáveis.</div>
+              <div class="text-xs text-muted" style="margin-top: 2px;">${selecionadoInicial.preco_produtos_fixo > 0 ? 'Taxa fixa única de produtos (não multiplica por hora) somada ao valor das horas.' : 'Uso liberado da linha básica do salão: shampoo, condicionador, toalhas, capas e descartáveis.'}</div>
             </div>
           </div>
         </div>
@@ -334,6 +339,10 @@ window.UI = {
           <div class="flex justify-between" style="margin-bottom: 4px; font-size: 0.78rem;">
             <span class="text-secondary">Tarifa Aplicada:</span>
             <strong id="reserva-preco-hora-txt">R$ ${selecionadoInicial.preco_sem_produtos.toFixed(2)}/h</strong>
+          </div>
+          <div id="reserva-produtos-fixo-row" class="flex justify-between" style="margin-bottom: 4px; font-size: 0.78rem; display: none;">
+            <span class="text-secondary">🧴 Taxa Fixa de Produtos:</span>
+            <strong id="reserva-produtos-fixo-txt" class="text-teal">+ R$ 0.00 (fixo)</strong>
           </div>
           <div class="flex justify-between" style="margin-bottom: 6px; font-size: 0.78rem;">
             <span class="text-secondary">Tempo Selecionado:</span>
@@ -1093,21 +1102,37 @@ window.atualizarCalculoReservaSalao = function() {
   if (!escolhido) return;
 
   const modalidade = window._reservaModalidadeSelecionada || 'sem_produtos';
-  const precoHora = modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos;
   const horas = parseFloat(selDur.value) || 1;
-  const total = Math.round(precoHora * horas * 100) / 100;
+  const taxaFixa = parseFloat(escolhido.preco_produtos_fixo || 0);
+  const usaTaxaFixa = modalidade === 'com_produtos' && taxaFixa > 0;
+  const precoHora = usaTaxaFixa
+    ? escolhido.preco_sem_produtos
+    : (modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos);
+  const total = Math.round(((precoHora * horas) + (usaTaxaFixa ? taxaFixa : 0)) * 100) / 100;
 
   const pSem = document.getElementById('mod-sem-produtos-preco');
   const pCom = document.getElementById('mod-com-produtos-preco');
   const modTxt = document.getElementById('reserva-mod-txt');
   const pTxt = document.getElementById('reserva-preco-hora-txt');
+  const fixoRow = document.getElementById('reserva-produtos-fixo-row');
+  const fixoTxt = document.getElementById('reserva-produtos-fixo-txt');
   const tTxt = document.getElementById('reserva-tempo-txt');
   const totTxt = document.getElementById('reserva-total-txt');
 
   if (pSem) pSem.textContent = `R$ ${escolhido.preco_sem_produtos.toFixed(2)}/h`;
-  if (pCom) pCom.textContent = `R$ ${escolhido.preco_com_produtos.toFixed(2)}/h`;
-  if (modTxt) modTxt.textContent = modalidade === 'com_produtos' ? 'Espaço + Produtos Básicos (Tudo Incluso)' : 'Apenas Espaço (Coworking Seco)';
+  if (pCom) {
+    pCom.textContent = taxaFixa > 0
+      ? `R$ ${escolhido.preco_sem_produtos.toFixed(2)}/h + R$ ${taxaFixa.toFixed(2)} fixo`
+      : `R$ ${escolhido.preco_com_produtos.toFixed(2)}/h`;
+  }
+  if (modTxt) {
+    modTxt.textContent = modalidade === 'com_produtos'
+      ? (usaTaxaFixa ? 'Espaço + Produtos do Salão (Taxa Fixa)' : 'Espaço + Produtos Básicos (Tudo Incluso)')
+      : 'Apenas Espaço (Coworking Seco)';
+  }
   if (pTxt) pTxt.textContent = `R$ ${precoHora.toFixed(2)}/h`;
+  if (fixoRow) fixoRow.style.display = usaTaxaFixa ? 'flex' : 'none';
+  if (fixoTxt && usaTaxaFixa) fixoTxt.textContent = `+ R$ ${taxaFixa.toFixed(2)} (não multiplica por hora)`;
   if (tTxt) tTxt.textContent = horas === 1 ? '1 hora' : `${horas} horas`;
   if (totTxt) totTxt.textContent = `R$ ${total.toFixed(2)}`;
 };
@@ -1122,20 +1147,26 @@ window.confirmarReservaSalaoPersonalizada = async function(fallbackEspacoId) {
 
   const idEspacoAlvo = (escolhido && escolhido.id_espaco) || fallbackEspacoId;
   const nomeServico = (escolhido && escolhido.nome) || 'Espaço no Salão';
+  const taxaFixa = (escolhido && modalidade === 'com_produtos' && parseFloat(escolhido.preco_produtos_fixo || 0) > 0)
+    ? parseFloat(escolhido.preco_produtos_fixo)
+    : 0;
   const precoHora = escolhido
-    ? (modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos)
+    ? (taxaFixa > 0 ? escolhido.preco_sem_produtos : (modalidade === 'com_produtos' ? escolhido.preco_com_produtos : escolhido.preco_sem_produtos))
     : 25;
-  const total = Math.round(precoHora * horas * 100) / 100;
+  const total = Math.round(((precoHora * horas) + taxaFixa) * 100) / 100;
 
   await window.appState.toggleEspacoStatus(idEspacoAlvo, {
     duracao_horas: horas,
     modalidade_espaco: modalidade,
     servico_selecionado: nomeServico,
-    preco_hora_override: precoHora
+    preco_hora_override: precoHora,
+    taxa_produtos_fixo: taxaFixa
   });
 
   UI.closeModal();
-  const modLabel = modalidade === 'com_produtos' ? 'Com Produtos Inclusos' : 'Apenas Espaço';
+  const modLabel = modalidade === 'com_produtos'
+    ? (taxaFixa > 0 ? `Com Produtos (+R$ ${taxaFixa.toFixed(2)} fixo)` : 'Com Produtos Inclusos')
+    : 'Apenas Espaço';
   UI.showToast(`Reservado: ${nomeServico} (${modLabel}) por ${horas}h — R$ ${total.toFixed(2)}!`, 'success');
   if (window.router) window.router.renderCurrentRoute();
 };

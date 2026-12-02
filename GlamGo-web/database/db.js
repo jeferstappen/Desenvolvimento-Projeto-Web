@@ -66,10 +66,12 @@ class DatabaseConnection {
     ensureColumn('espaco', 'servico_selecionado', 'VARCHAR(150) NULL');
     ensureColumn('espaco', 'preco_hora_sem_produtos', 'DECIMAL(10, 2) DEFAULT 0.00');
     ensureColumn('espaco', 'preco_hora_com_produtos', 'DECIMAL(10, 2) NULL');
+    ensureColumn('espaco', 'preco_produtos_fixo', 'DECIMAL(10, 2) NULL');
     ensureColumn('espaco', 'modalidade_reserva', "VARCHAR(30) DEFAULT 'sem_produtos'");
 
-    // RF02: Tipo de cobrança por hora para Salão Parceiro
+    // RF02: Tipo de cobrança por hora para Salão Parceiro + taxa fixa opcional de produtos (não multiplica por hora)
     ensureColumn('servico_ofertado', 'tipo_cobranca', "VARCHAR(30) DEFAULT 'fixo'");
+    ensureColumn('servico_ofertado', 'preco_produtos_fixo', 'DECIMAL(10, 2) DEFAULT 0.00');
 
     // RF03, RF04, RF05, RF11, RF13, RF15, RF18: Pagamento, conclusão, modalidade de espaço e vínculo de salão
     ensureColumn('atendimento', 'id_salao', 'INTEGER NULL');
@@ -148,6 +150,130 @@ class DatabaseConnection {
           (1004, 1, 101, 'Cliente', 'Freelancer', 5, '["Pontual","Superou expectativas"]', 'Limpeza de pele super cuidadosa e relaxante, recomendo muito!', 1, datetime('now', '-96 hours')),
           (1004, 101, 1, 'Freelancer', 'Cliente', 5, '["Pontual","Comunicação clara"]', 'Cliente exemplar!', 1, datetime('now', '-95 hours'));
         `);
+      }
+    }
+
+    // Popular chamados de suporte iniciais realistas (RF26 & RF27)
+    const ticketCount = this.db.prepare('SELECT COUNT(*) AS count FROM ticket_suporte').get();
+    if (ticketCount && ticketCount.count === 0) {
+      const hasAtend1002 = this.db.prepare('SELECT id_atendimento FROM atendimento WHERE id_atendimento = 1002').get();
+      const hasU1 = this.db.prepare('SELECT id_usuario FROM usuario WHERE id_usuario = 1').get();
+      const hasU2 = this.db.prepare('SELECT id_usuario FROM usuario WHERE id_usuario = 2').get();
+      const hasU3 = this.db.prepare('SELECT id_usuario FROM usuario WHERE id_usuario = 3').get();
+      const hasAdmin = this.db.prepare('SELECT id_usuario FROM usuario WHERE id_usuario = 99').get();
+
+      const insertTicket = this.db.prepare(`
+        INSERT OR IGNORE INTO ticket_suporte (
+          protocolo, id_usuario, papel_usuario, categoria, assunto, descricao,
+          id_atendimento, status, prioridade, resposta_admin, id_admin_responsavel,
+          respondido_em, historico_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      if (hasU1) {
+        const hist1 = JSON.stringify([
+          {
+            tipo: 'abertura',
+            autor_nome: 'Camila Ferreira',
+            autor_papel: 'Cliente',
+            mensagem: 'Gostaria de confirmar se o cashback de 2% deste atendimento já foi creditado no meu saldo GlamGo Pay.',
+            status: 'Aberto',
+            data: new Date(Date.now() - 4 * 3600 * 1000).toISOString()
+          }
+        ]);
+        insertTicket.run(
+          'GG-SUP-2026-1001',
+          1,
+          'Cliente',
+          'Pagamento / Cobrança',
+          'Dúvida sobre cashback do atendimento concluído',
+          'Gostaria de confirmar se o cashback de 2% deste atendimento já foi creditado no meu saldo GlamGo Pay.',
+          hasAtend1002 ? 1002 : null,
+          'Aberto',
+          'Normal',
+          null,
+          null,
+          null,
+          hist1,
+          new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+          new Date(Date.now() - 4 * 3600 * 1000).toISOString()
+        );
+      }
+
+      if (hasU2) {
+        const hist2 = JSON.stringify([
+          {
+            tipo: 'abertura',
+            autor_nome: 'Mariana Silva',
+            autor_papel: 'Freelancer',
+            mensagem: 'Preciso alterar minha chave PIX principal para receber o Split Payment na conta PJ.',
+            status: 'Aberto',
+            data: new Date(Date.now() - 18 * 3600 * 1000).toISOString()
+          },
+          {
+            tipo: 'status',
+            autor_nome: 'Administrador GlamGo',
+            autor_papel: 'Administrador',
+            mensagem: 'Chamado recebido pela equipe financeira. Estamos validando os dados da sua conta.',
+            status: 'Em Análise',
+            data: new Date(Date.now() - 12 * 3600 * 1000).toISOString()
+          }
+        ]);
+        insertTicket.run(
+          'GG-SUP-2026-1002',
+          2,
+          'Freelancer',
+          'Pagamento / Cobrança',
+          'Atualização de chave PIX para repasse Split Payment',
+          'Preciso alterar minha chave PIX principal para receber o Split Payment na conta PJ.',
+          hasAtend1002 ? 1002 : null,
+          'Em Análise',
+          'Alta',
+          'Chamado recebido pela equipe financeira. Estamos validando os dados da sua conta.',
+          hasAdmin ? 99 : null,
+          new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+          hist2,
+          new Date(Date.now() - 18 * 3600 * 1000).toISOString(),
+          new Date(Date.now() - 12 * 3600 * 1000).toISOString()
+        );
+      }
+
+      if (hasU3) {
+        const hist3 = JSON.stringify([
+          {
+            tipo: 'abertura',
+            autor_nome: 'Studio Elegance Jardins',
+            autor_papel: 'Salao',
+            mensagem: 'Como configurar corretamente a tarifa com produtos básicos para a cadeira de coloração?',
+            status: 'Aberto',
+            data: new Date(Date.now() - 48 * 3600 * 1000).toISOString()
+          },
+          {
+            tipo: 'resposta_admin',
+            autor_nome: 'Administrador GlamGo',
+            autor_papel: 'Administrador',
+            mensagem: 'Olá! Na aba Espaços do Salão, basta preencher o campo "Tarifa Com Produtos Básicos (R$/h)" com valor maior ou igual à tarifa base (Coworking Seco). Insumos extras de alto custo podem ser lançados separadamente na finalização com repasse 100% ao salão.',
+            status: 'Resolvido',
+            data: new Date(Date.now() - 36 * 3600 * 1000).toISOString()
+          }
+        ]);
+        insertTicket.run(
+          'GG-SUP-2026-1003',
+          3,
+          'Salao',
+          'Espaço / Salão Parceiro',
+          'Configuração da tarifa com produtos básicos',
+          'Como configurar corretamente a tarifa com produtos básicos para a cadeira de coloração?',
+          null,
+          'Resolvido',
+          'Normal',
+          'Olá! Na aba Espaços do Salão, basta preencher o campo "Tarifa Com Produtos Básicos (R$/h)" com valor maior ou igual à tarifa base (Coworking Seco). Insumos extras de alto custo podem ser lançados separadamente na finalização com repasse 100% ao salão.',
+          hasAdmin ? 99 : null,
+          new Date(Date.now() - 36 * 3600 * 1000).toISOString(),
+          hist3,
+          new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+          new Date(Date.now() - 36 * 3600 * 1000).toISOString()
+        );
       }
     }
   }

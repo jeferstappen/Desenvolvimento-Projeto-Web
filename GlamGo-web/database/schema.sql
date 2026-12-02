@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS espaco (
     preco_hora DECIMAL(10, 2) NOT NULL,
     preco_hora_sem_produtos DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     preco_hora_com_produtos DECIMAL(10, 2) NULL,
+    preco_produtos_fixo DECIMAL(10, 2) NULL,
     status VARCHAR(50) NOT NULL DEFAULT 'Disponível' CHECK(status IN ('Disponível', 'Reservado')),
     foto VARCHAR(255) DEFAULT 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80',
     visualizacoes_hoje INTEGER DEFAULT 0,
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS servico_ofertado (
     nome VARCHAR(150) NOT NULL,
     descricao TEXT NULL,
     preco DECIMAL(10, 2) NOT NULL,
+    preco_produtos_fixo DECIMAL(10, 2) DEFAULT 0.00,
     duracao_minutos INTEGER NOT NULL DEFAULT 60,
     tipo_cobranca VARCHAR(30) DEFAULT 'fixo' CHECK(tipo_cobranca IN ('fixo', 'por_hora')),
     ativo INTEGER DEFAULT 1,
@@ -166,6 +168,29 @@ CREATE TABLE IF NOT EXISTS reembolso (
     FOREIGN KEY (id_cliente) REFERENCES usuario(id_usuario) ON DELETE CASCADE
 );
 
+-- Tabela: ticket_suporte (RF26 & RF27 - Chamados de Suporte e Gestão Administrativa)
+CREATE TABLE IF NOT EXISTS ticket_suporte (
+    id_ticket INTEGER PRIMARY KEY AUTOINCREMENT,
+    protocolo VARCHAR(30) NOT NULL UNIQUE,
+    id_usuario INTEGER NOT NULL,
+    papel_usuario VARCHAR(50) NOT NULL CHECK(papel_usuario IN ('Cliente', 'Freelancer', 'Salao', 'Administrador')),
+    categoria VARCHAR(80) NOT NULL,
+    assunto VARCHAR(180) NOT NULL,
+    descricao TEXT NOT NULL,
+    id_atendimento INTEGER NULL,
+    status VARCHAR(40) NOT NULL DEFAULT 'Aberto' CHECK(status IN ('Aberto', 'Em Análise', 'Respondido', 'Resolvido', 'Fechado')),
+    prioridade VARCHAR(20) NOT NULL DEFAULT 'Normal' CHECK(prioridade IN ('Baixa', 'Normal', 'Alta', 'Urgente')),
+    resposta_admin TEXT NULL,
+    id_admin_responsavel INTEGER NULL,
+    respondido_em TIMESTAMP NULL,
+    historico_json TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+    FOREIGN KEY (id_atendimento) REFERENCES atendimento(id_atendimento) ON DELETE SET NULL,
+    FOREIGN KEY (id_admin_responsavel) REFERENCES usuario(id_usuario) ON DELETE SET NULL
+);
+
 -- Índices para otimização de consultas espaciais e relacionais
 CREATE INDEX IF NOT EXISTS idx_usuario_perfil ON usuario(tipo_perfil);
 CREATE INDEX IF NOT EXISTS idx_usuario_coords ON usuario(latitude, longitude);
@@ -178,3 +203,6 @@ CREATE INDEX IF NOT EXISTS idx_servico_usuario ON servico_ofertado(id_usuario);
 CREATE INDEX IF NOT EXISTS idx_avaliacao_avaliado ON avaliacao(id_avaliado);
 CREATE INDEX IF NOT EXISTS idx_avaliacao_atendimento ON avaliacao(id_atendimento);
 CREATE INDEX IF NOT EXISTS idx_reembolso_cliente ON reembolso(id_cliente);
+CREATE INDEX IF NOT EXISTS idx_ticket_usuario ON ticket_suporte(id_usuario);
+CREATE INDEX IF NOT EXISTS idx_ticket_status ON ticket_suporte(status);
+CREATE INDEX IF NOT EXISTS idx_ticket_categoria ON ticket_suporte(categoria);

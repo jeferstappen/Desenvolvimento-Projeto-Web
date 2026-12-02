@@ -128,7 +128,8 @@ window.API = {
         duracao_horas: options.duracao_horas || 1,
         modalidade_espaco: options.modalidade_espaco || 'sem_produtos',
         servico_selecionado: options.servico_selecionado || null,
-        preco_hora_override: options.preco_hora_override || null
+        preco_hora_override: options.preco_hora_override || null,
+        taxa_produtos_fixo: options.taxa_produtos_fixo !== undefined ? options.taxa_produtos_fixo : null
       })
     });
   },
@@ -258,6 +259,46 @@ window.API = {
   async simular24hAvaliacao(idAtendimento) {
     return this.request(`/avaliacoes/atendimento/${idAtendimento}/simular-24h`, {
       method: 'POST'
+    });
+  },
+
+  // Ajuda e Suporte: FAQ Dinâmico e Tickets (RF25, RF26, RF27)
+  async getSuporteFaq(perfil, busca = '', categoria = '') {
+    const params = new URLSearchParams({ perfil: perfil || 'Cliente' });
+    if (busca) params.set('q', busca);
+    if (categoria && categoria !== 'Todas') params.set('categoria', categoria);
+    return this.request(`/suporte/faq?${params.toString()}`);
+  },
+
+  async listSuporteTickets(params = {}) {
+    const clean = {};
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'Todos' && v !== 'Todas') {
+        clean[k] = v;
+      }
+    });
+    const qs = new URLSearchParams(clean).toString();
+    return this.request(`/suporte/tickets${qs ? `?${qs}` : ''}`);
+  },
+
+  async createSuporteTicket(dados) {
+    return this.request('/suporte/tickets', {
+      method: 'POST',
+      body: JSON.stringify(dados)
+    });
+  },
+
+  async addSuporteTicketMessage(idTicket, { id_usuario, mensagem }) {
+    return this.request(`/suporte/tickets/${idTicket}/mensagens`, {
+      method: 'POST',
+      body: JSON.stringify({ id_usuario, mensagem })
+    });
+  },
+
+  async adminUpdateSuporteTicket(idTicket, dados) {
+    return this.request(`/admin/suporte/tickets/${idTicket}`, {
+      method: 'PUT',
+      body: JSON.stringify(dados)
     });
   },
 

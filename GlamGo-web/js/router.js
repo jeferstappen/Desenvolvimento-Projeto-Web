@@ -29,8 +29,10 @@ class Router {
       '/perfil': () => window.renderPerfilView(),
       '/perfil/editar': () => window.renderEditarPerfilView(),
       '/perfil/pagamento': () => window.renderPagamentoView(),
-      '/admin': () => window.renderAdminView(),
-      '/admin/home': () => window.renderAdminView()
+      '/perfil/suporte': () => window.renderSuporteView(),
+      '/admin': () => window.renderAdminView('metricas'),
+      '/admin/home': () => window.renderAdminView('metricas'),
+      '/admin/suporte': () => window.renderAdminView('suporte')
     };
 
     window.addEventListener('hashchange', () => this.handleRouteChange());

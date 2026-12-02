@@ -62,10 +62,15 @@ window.UI.openGerenciarServicosModal = function() {
                 <div style="flex: 1; min-width: 0; padding-right: 8px;">
                   <strong style="font-size: 0.9rem; color: var(--text-primary); display: block;">${s.nome}</strong>
                   ${s.descricao ? `<div class="text-xs text-secondary" style="margin: 2px 0;">${s.descricao}</div>` : ''}
-                  <div style="display: flex; gap: 8px; align-items: center; font-size: 0.75rem; margin-top: 4px; flex-wrap: wrap;">
+                  <div style="display: flex; gap: 6px; align-items: center; font-size: 0.75rem; margin-top: 4px; flex-wrap: wrap;">
                     <span class="badge badge-emerald" style="font-size: 0.7rem; font-weight: 700;">
                       R$ ${parseFloat(s.preco).toFixed(2)}${porHora ? '/hora' : ''}
                     </span>
+                    ${porHora && parseFloat(s.preco_produtos_fixo || 0) > 0 ? `
+                      <span class="badge badge-amber" style="font-size: 0.7rem; font-weight: 700;">
+                        🧴 +R$ ${parseFloat(s.preco_produtos_fixo).toFixed(2)} fixo (produtos)
+                      </span>
+                    ` : ''}
                     <span class="badge badge-teal" style="font-size: 0.7rem;">
                       ${porHora ? '⏱️ Cobrado por hora' : `⏱️ ${s.duracao_minutos} min`}
                     </span>
@@ -110,13 +115,18 @@ window.UI.openGerenciarServicosModal = function() {
           </div>
 
           ${isSalao ? `
-            <!-- RF02: Salão Parceiro cobra por hora em vez de selecionar tempo fixo -->
-            <div class="form-group" style="margin-bottom: 14px;">
+            <!-- RF02: Salão Parceiro cobra por hora + Taxa fixa opcional de produtos (não multiplica por hora) -->
+            <div class="form-group" style="margin-bottom: 10px;">
               <label class="form-label">Valor por Hora (<span style="color: #16A34A; font-weight: 800;">R$/hora</span>)</label>
-              <input type="number" step="0.50" min="1" id="novo-servico-preco" placeholder="Ex: 35.00" required />
+              <input type="number" step="0.50" min="1" id="novo-servico-preco" placeholder="Ex: 50.00" required />
               <input type="hidden" id="novo-servico-duracao" value="60" />
-              <p class="text-xs text-muted" style="margin: 5px 0 0 0;">
-                ⏱️ Cobrança fracionada por hora: a freelancer escolherá por quanto tempo utilizará o serviço.
+            </div>
+
+            <div class="form-group" style="margin-bottom: 14px;">
+              <label class="form-label">🧴 Taxa Fixa de Produtos do Salão (<span style="color: #0D9488; font-weight: 800;">R$ fixo — opcional</span>)</label>
+              <input type="number" step="0.50" min="0" id="novo-servico-preco-produtos" placeholder="Ex: 25.00 (valor único se usar produtos)" />
+              <p class="text-xs text-muted" style="margin: 5px 0 0 0; line-height: 1.4;">
+                ⏱️ O valor por hora multiplica pelo tempo escolhido. A <strong>taxa de produtos é fixa</strong> (não multiplica por hora) e só é somada se a freelancer utilizar os produtos do salão.
               </p>
             </div>
           ` : `
@@ -199,7 +209,11 @@ window.abrirEditarServicoModal = function(servicoId, userId) {
             <label class="form-label">Valor por Hora (R$/hora)</label>
             <input type="number" step="0.50" min="1" id="edit-servico-preco" value="${parseFloat(s.preco).toFixed(2)}" required />
             <input type="hidden" id="edit-servico-duracao" value="60" />
-            <p class="text-xs text-muted" style="margin-top: 4px;">⏱️ Cobrança por hora (Salão Parceiro).</p>
+          </div>
+          <div class="form-group">
+            <label class="form-label">🧴 Taxa Fixa de Produtos do Salão (R$ fixo — opcional)</label>
+            <input type="number" step="0.50" min="0" id="edit-servico-preco-produtos" value="${parseFloat(s.preco_produtos_fixo || 0) > 0 ? parseFloat(s.preco_produtos_fixo).toFixed(2) : ''}" placeholder="Ex: 25.00 (não multiplica por hora)" />
+            <p class="text-xs text-muted" style="margin-top: 4px;">⏱️ Valor único fixo somado apenas se a freelancer usar produtos do salão.</p>
           </div>
         ` : `
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
@@ -242,6 +256,8 @@ window.iniciarEditarServicoComSenha = async function(servicoId, userId) {
   const nome = document.getElementById('edit-servico-nome')?.value.trim();
   const descricao = document.getElementById('edit-servico-desc')?.value.trim() || '';
   const preco = document.getElementById('edit-servico-preco')?.value;
+  const precoProdutosFixoEl = document.getElementById('edit-servico-preco-produtos');
+  const preco_produtos_fixo = precoProdutosFixoEl && precoProdutosFixoEl.value !== '' ? parseFloat(precoProdutosFixoEl.value) : 0;
   const duracao = document.getElementById('edit-servico-duracao')?.value || 60;
   const senha = document.getElementById('confirm-pwd-edit-servico')?.value || '';
   const errorEl = document.getElementById('pwd-edit-servico-error');
@@ -292,6 +308,7 @@ window.iniciarEditarServicoComSenha = async function(servicoId, userId) {
       nome,
       descricao,
       preco,
+      preco_produtos_fixo,
       duracao_minutos: duracao,
       tipo_cobranca: role === 'salao' ? 'por_hora' : 'fixo',
       senha
@@ -315,12 +332,18 @@ window.iniciarSalvarServicoComSenha = function() {
   const nome = document.getElementById('novo-servico-nome').value.trim();
   const desc = document.getElementById('novo-servico-desc').value.trim();
   const preco = document.getElementById('novo-servico-preco').value;
+  const precoProdEl = document.getElementById('novo-servico-preco-produtos');
+  const precoProdutosFixo = precoProdEl && precoProdEl.value !== '' ? Math.max(0, parseFloat(precoProdEl.value) || 0) : 0;
   const duracao = document.getElementById('novo-servico-duracao').value;
 
   if (!nome || !preco) {
     UI.showToast('Preencha o nome e o preço do serviço!', 'error');
     return;
   }
+
+  const resumoProdutos = precoProdutosFixo > 0
+    ? ` + R$ ${precoProdutosFixo.toFixed(2)} fixo (produtos)`
+    : '';
 
   // Abrir modal flutuante de validação de senha
   UI.openModal(`
@@ -331,10 +354,10 @@ window.iniciarSalvarServicoComSenha = function() {
 
       <h3 class="modal-title" style="margin-bottom: 4px;">Confirmação de Segurança</h3>
       <p class="text-xs text-muted" style="margin-bottom: 16px;">
-        Para salvar as alterações no catálogo do serviço <strong>"${nome}"</strong> (R$ ${parseFloat(preco).toFixed(2)}), confirme sua senha cadastrada:
+        Para salvar as alterações no catálogo do serviço <strong>"${nome}"</strong> (R$ ${parseFloat(preco).toFixed(2)}${resumoProdutos}), confirme sua senha cadastrada:
       </p>
 
-      <form onsubmit="event.preventDefault(); window.executarSalvarServicoFinal('${encodeURIComponent(nome)}', '${encodeURIComponent(desc)}', ${preco}, ${duracao});">
+      <form onsubmit="event.preventDefault(); window.executarSalvarServicoFinal('${encodeURIComponent(nome)}', '${encodeURIComponent(desc)}', ${preco}, ${duracao}, ${precoProdutosFixo});">
         <div class="form-group" style="text-align: left; margin-bottom: 14px;">
           <label class="form-label">Digite sua senha de acesso</label>
           <div style="position: relative;">
@@ -357,7 +380,7 @@ window.iniciarSalvarServicoComSenha = function() {
   `);
 };
 
-window.executarSalvarServicoFinal = async function(nomeEncoded, descEncoded, preco, duracao) {
+window.executarSalvarServicoFinal = async function(nomeEncoded, descEncoded, preco, duracao, precoProdutosFixo = 0) {
   const pwdInput = document.getElementById('confirm-pwd-servico');
   const errorEl = document.getElementById('pwd-servico-error');
   const btn = document.getElementById('btn-submit-pwd-servico');
@@ -418,6 +441,7 @@ window.executarSalvarServicoFinal = async function(nomeEncoded, descEncoded, pre
       nome,
       descricao,
       preco,
+      preco_produtos_fixo: precoProdutosFixo,
       duracao_minutos: duracao,
       senha
     });

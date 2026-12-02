@@ -139,16 +139,25 @@ class EspacoModel {
     const tarifaComProdutos = espaco.preco_hora_com_produtos !== null && espaco.preco_hora_com_produtos !== undefined
       ? parseFloat(espaco.preco_hora_com_produtos)
       : null;
+    const taxaProdutosFixo = (options.taxa_produtos_fixo !== undefined && options.taxa_produtos_fixo !== null && options.taxa_produtos_fixo !== '')
+      ? Math.max(0, parseFloat(options.taxa_produtos_fixo) || 0)
+      : (espaco.preco_produtos_fixo !== null && espaco.preco_produtos_fixo !== undefined ? Math.max(0, parseFloat(espaco.preco_produtos_fixo) || 0) : 0);
 
-    if (modalidade === 'com_produtos' && tarifaComProdutos === null && !options.preco_hora_override) {
+    if (modalidade === 'com_produtos' && tarifaComProdutos === null && taxaProdutosFixo <= 0 && !options.preco_hora_override) {
       throw new Error('Este espaço não disponibiliza a modalidade com produtos inclusos.');
     }
 
-    const precoHoraAplicado = options.preco_hora_override
-      ? parseFloat(options.preco_hora_override)
-      : (modalidade === 'com_produtos' ? tarifaComProdutos : tarifaSemProdutos);
-
-    const valorReservaTotal = Math.round(precoHoraAplicado * duracaoHoras * 100) / 100;
+    let valorReservaTotal;
+    if (modalidade === 'com_produtos' && taxaProdutosFixo > 0) {
+      // Valor fixo de produtos NÃO multiplica por hora: (valor_hora * horas) + taxa_produtos_fixo
+      const precoHoraBase = options.preco_hora_override ? parseFloat(options.preco_hora_override) : tarifaSemProdutos;
+      valorReservaTotal = Math.round(((precoHoraBase * duracaoHoras) + taxaProdutosFixo) * 100) / 100;
+    } else {
+      const precoHoraAplicado = options.preco_hora_override
+        ? parseFloat(options.preco_hora_override)
+        : (modalidade === 'com_produtos' ? tarifaComProdutos : tarifaSemProdutos);
+      valorReservaTotal = Math.round(precoHoraAplicado * duracaoHoras * 100) / 100;
+    }
 
     db.run(`
       UPDATE espaco 

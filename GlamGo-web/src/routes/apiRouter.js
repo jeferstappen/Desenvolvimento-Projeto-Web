@@ -13,6 +13,7 @@ const {
   PagamentoController,
   ReembolsoController,
   AvaliacaoController,
+  SuporteController,
   AdminController
 } = require('../controllers/apiControllers');
 
@@ -354,6 +355,43 @@ async function handleApiRequest(req, res) {
     if (avalAtendMatch && method === 'GET') {
       req.params.id = parseInt(avalAtendMatch[1]);
       await AvaliacaoController.getByAtendimento(req, res);
+      return true;
+    }
+
+    // -------------------------------------------------------------
+    // Ajuda e Suporte: FAQ Dinâmico e Chamados (RF25, RF26, RF27)
+    // -------------------------------------------------------------
+    if (pathname === '/api/suporte/faq' && method === 'GET') {
+      await SuporteController.getFaq(req, res);
+      return true;
+    }
+    if (pathname === '/api/suporte/tickets' && method === 'GET') {
+      await SuporteController.listTickets(req, res);
+      return true;
+    }
+    if (pathname === '/api/suporte/tickets' && method === 'POST') {
+      await SuporteController.createTicket(req, res);
+      return true;
+    }
+
+    const ticketMsgMatch = pathname.match(/^\/api\/suporte\/tickets\/(\d+)\/mensagens$/);
+    if (ticketMsgMatch && method === 'POST') {
+      req.params.id = parseInt(ticketMsgMatch[1]);
+      await SuporteController.addUserMessage(req, res);
+      return true;
+    }
+
+    const ticketDetailMatch = pathname.match(/^\/api\/suporte\/tickets\/(\d+)$/);
+    if (ticketDetailMatch && method === 'GET') {
+      req.params.id = parseInt(ticketDetailMatch[1]);
+      await SuporteController.getTicketById(req, res);
+      return true;
+    }
+
+    const adminTicketMatch = pathname.match(/^\/api\/admin\/suporte\/tickets\/(\d+)$/);
+    if (adminTicketMatch && (method === 'PUT' || method === 'POST')) {
+      req.params.id = parseInt(adminTicketMatch[1]);
+      await SuporteController.adminUpdateTicket(req, res);
       return true;
     }
 

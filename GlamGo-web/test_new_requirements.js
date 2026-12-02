@@ -69,6 +69,7 @@ async function runTests() {
     espacos: [],
     servicos: [],
     atendimentos: [],
+    tickets: [],
     files: []
   };
   const saldoOriginalCliente1 = UsuarioModel.findById(1).saldo;
@@ -560,8 +561,143 @@ async function runTests() {
          fs.existsSync(path.join(__dirname, 'assets/logo-glamgo-white.png')),
     'Logo GlamGo instalado em assets/logo-glamgo.{jpg,png} e assets/logo-glamgo-white.png');
 
+  // ==================================================================
+  // 8. RF25, RF26 & RF27: Ajuda e Suporte (FAQ Dinâmico, Tickets e Gestão Admin)
+  // ==================================================================
+  console.log('\n📌 RF25, RF26 & RF27: Central de FAQ Dinâmica, Tickets e Gestão Administrativa');
+
+  // RF25: FAQ filtrado dinamicamente por perfil (Cliente, Freelancer, Salão Parceiro)
+  const faqCli = await callApi('GET', '/api/suporte/faq?perfil=Cliente');
+  assert(faqCli.status === 200 && faqCli.data.items.length >= 5 && faqCli.data.items.every(i => i.perfil === 'Cliente'),
+    'RF25: FAQ retorna perguntas exclusivas do perfil Cliente');
+
+  const faqFree = await callApi('GET', '/api/suporte/faq?perfil=Freelancer');
+  assert(faqFree.status === 200 && faqFree.data.items.length >= 5 && faqFree.data.items.every(i => i.perfil === 'Freelancer'),
+    'RF25: FAQ retorna perguntas exclusivas do perfil Freelancer');
+
+  const faqSalao = await callApi('GET', '/api/suporte/faq?perfil=Salao');
+  assert(faqSalao.status === 200 && faqSalao.data.items.length >= 5 && faqSalao.data.items.every(i => i.perfil === 'Salao'),
+    'RF25: FAQ retorna perguntas exclusivas do perfil Salão Parceiro');
+
+  const faqBusca = await callApi('GET', '/api/suporte/faq?perfil=Cliente&q=reembolso');
+  assert(faqBusca.status === 200 && faqBusca.data.items.length >= 1,
+    'RF25: Busca por palavra-chave no FAQ filtra resultados corretamente');
+
+  // RF26: Abertura de chamado categorizado com vínculo a atendimento específico
+  const ticketInvalido = await callApi('POST', '/api/suporte/tickets', {
+    id_usuario: 1,
+    categoria: 'Pagamento / Cobrança'
+  });
+  assert(ticketInvalido.status === 400, 'RF26: Bloqueia abertura de chamado sem assunto/descrição');
+
+  const ticketCriado = await callApi('POST', '/api/suporte/tickets', {
+    id_usuario: 1,
+    papel_usuario: 'Cliente',
+    categoria: 'Reembolso / Estorno',
+    assunto: 'Teste RF26 estorno atendimento vinculado',
+    descricao: 'Solicito verificação do reembolso vinculado ao atendimento #1002.',
+    id_atendimento: 1002,
+    prioridade: 'Alta'
+  });
+  assert(ticketCriado.status === 201 && ticketCriado.data.ticket && ticketCriado.data.ticket.protocolo.startsWith('GG-SUP-'),
+    'RF26: Usuário abriu chamado categorizado com protocolo único');
+  const ticketId = ticketCriado.data.ticket.id_ticket;
+  cleanupIds.tickets.push(ticketId);
+
+  assert(Number(ticketCriado.data.ticket.id_atendimento) === 1002 && ticketCriado.data.ticket.status === 'Aberto',
+    'RF26: Chamado vinculou atendimento #1002 e iniciou com status "Aberto" e histórico');
+  assert(Array.isArray(ticketCriado.data.ticket.historico) && ticketCriado.data.ticket.historico.length === 1,
+    'RF26: Histórico inicial registrado no chamado');
+
+  // RF26: Usuário adiciona réplica no histórico do chamado
+  const replicaRes = await callApi('POST', `/api/suporte/tickets/${ticketId}/mensagens`, {
+    id_usuario: 1,
+    mensagem: 'Segue informação complementar do comprovante.'
+  });
+  assert(replicaRes.status === 200 && replicaRes.data.ticket.historico.length === 2,
+    'RF26: Réplica do usuário adicionada corretamente ao histórico do ticket');
+
+  // RF27: Segurança - Não administrador bloqueado de responder como admin
+  const naoAdminBloqueado = await callApi('PUT', `/api/admin/suporte/tickets/${ticketId}`, {
+    id_admin: 1,
+    status: 'Resolvido',
+    resposta_admin: 'Tentativa não autorizada'
+  });
+  assert(naoAdminBloqueado.status === 403, 'RF27: Usuário não-Administrador bloqueado (HTTP 403) ao tentar gerir chamado');
+
+  // RF27: Administrador filtra chamados por status, perfil e categoria
+  const adminFiltro = await callApi('GET', '/api/suporte/tickets?status=Aberto&papel_usuario=Cliente&categoria=Reembolso%20%2F%20Estorno');
+  assert(adminFiltro.status === 200 && adminFiltro.data.tickets.some(t => t.id_ticket === ticketId),
+    'RF27: Administrador visualiza e filtra chamados por status, perfil e categoria');
+
+  // RF27: Administrador responde e altera status do chamado
+  const adminResp = await callApi('PUT', `/api/admin/suporte/tickets/${ticketId}`, {
+    id_admin: 99,
+    status: 'Respondido',
+    prioridade: 'Urgente',
+    resposta_admin: 'Verificamos seu atendimento #1002 e o estorno foi aprovado com sucesso.'
+  });
+  assert(adminResp.status === 200 && adminResp.data.ticket.status === 'Respondido' && adminResp.data.ticket.prioridade === 'Urgente',
+    'RF27: Administrador respondeu e alterou status/prioridade do chamado no banco');
+  assert(adminResp.data.ticket.historico.length === 3 && adminResp.data.ticket.resposta_admin.includes('estorno foi aprovado'),
+    'RF26/RF27: Resposta do Administrador registrada no histórico e visível para o usuário');
+
+  // Verificar que o usuário enxerga o status atualizado e a resposta do Admin na sua listagem
+  const meusTickets = await callApi('GET', '/api/suporte/tickets?id_usuario=1');
+  const ticketAtualizado = meusTickets.data.tickets.find(t => t.id_ticket === ticketId);
+  assert(ticketAtualizado && ticketAtualizado.status === 'Respondido' && Boolean(ticketAtualizado.respondido_em),
+    'RF26: Usuário acompanha status atualizado ("Respondido") e resposta do suporte em Meus Chamados');
+
+  // ==================================================================
+  // 9. Taxa Fixa de Produtos em Serviços por Hora do Salão (não multiplica por hora)
+  // ==================================================================
+  console.log('\n📌 Taxa Fixa de Produtos do Salão (Espaço R$/h + Produtos Fixo)');
+  const srvFixoRes = await callApi('POST', '/api/servicos', {
+    id_usuario: 3,
+    nome: 'Cadeira Coloração Premium Teste',
+    descricao: 'Espaço por hora com taxa fixa opcional de produtos',
+    preco: 50,
+    preco_produtos_fixo: 25,
+    senha: '12345678'
+  });
+  assert(srvFixoRes.status === 201 && parseFloat(srvFixoRes.data.servico.preco) === 50 && parseFloat(srvFixoRes.data.servico.preco_produtos_fixo) === 25,
+    'Salão cadastra serviço R$ 50/h + R$ 25 fixo de produtos');
+  cleanupIds.servicos.push(srvFixoRes.data.servico.id_servico);
+
+  const espFixoRes = await callApi('POST', '/api/espacos', {
+    id_salao: 3,
+    tipo_espaco: 'Cadeira Teste Taxa Fixa',
+    preco_hora_sem_produtos: 50
+  });
+  cleanupIds.espacos.push(espFixoRes.data.espaco.id_espaco);
+
+  const resComProdFixo = await callApi('PUT', `/api/espacos/${espFixoRes.data.espaco.id_espaco}/reserva`, {
+    id_freelancer: 2,
+    duracao_horas: 3,
+    modalidade_espaco: 'com_produtos',
+    servico_selecionado: 'Cadeira Coloração Premium Teste',
+    preco_hora_override: 50,
+    taxa_produtos_fixo: 25
+  });
+  assert(resComProdFixo.status === 200 && parseFloat(resComProdFixo.data.espaco.valor_reserva_total) === 175,
+    'Reserva 3h × R$ 50/h + R$ 25 fixo (sem multiplicar por hora) = R$ 175.00');
+
+  const resSemProdFixo = await callApi('PUT', `/api/espacos/${espFixoRes.data.espaco.id_espaco}/reserva`, {
+    id_freelancer: 2,
+    duracao_horas: 3,
+    modalidade_espaco: 'sem_produtos',
+    servico_selecionado: 'Cadeira Coloração Premium Teste',
+    preco_hora_override: 50,
+    taxa_produtos_fixo: 25
+  });
+  assert(resSemProdFixo.status === 200 && parseFloat(resSemProdFixo.data.espaco.valor_reserva_total) === 150,
+    'Reserva 3h × R$ 50/h sem produtos ignora taxa fixa = R$ 150.00');
+
   } finally {
     // Limpar todos os registros temporários criados durante o teste para manter o banco limpo
+    for (const idTk of cleanupIds.tickets) {
+      db.run('DELETE FROM ticket_suporte WHERE id_ticket = ?', [idTk]);
+    }
     for (const idAt of cleanupIds.atendimentos) {
       db.run('DELETE FROM avaliacao WHERE id_atendimento = ?', [idAt]);
       db.run('DELETE FROM reembolso WHERE id_atendimento = ?', [idAt]);

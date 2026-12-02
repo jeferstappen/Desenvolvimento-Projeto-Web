@@ -6,7 +6,7 @@
 const { db } = require('../../database/db');
 
 class ServicoModel {
-  static create({ id_usuario, nome, descricao = '', preco, duracao_minutos = 60, tipo_cobranca = null }) {
+  static create({ id_usuario, nome, descricao = '', preco, preco_produtos_fixo = 0, duracao_minutos = 60, tipo_cobranca = null }) {
     // RF02: Salão Parceiro cobra serviço por hora em vez de tempo fixo
     let cobranca = tipo_cobranca;
     if (!cobranca) {
@@ -14,23 +14,27 @@ class ServicoModel {
       cobranca = (dono && dono.tipo_perfil === 'Salao') ? 'por_hora' : 'fixo';
     }
     const duracaoFinal = cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60);
+    const taxaProdutosFixo = (preco_produtos_fixo !== undefined && preco_produtos_fixo !== null && preco_produtos_fixo !== '')
+      ? Math.max(0, parseFloat(preco_produtos_fixo) || 0)
+      : 0;
 
     const sql = `
-      INSERT INTO servico_ofertado (id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, ativo)
-      VALUES (?, ?, ?, ?, ?, ?, 1)
+      INSERT INTO servico_ofertado (id_usuario, nome, descricao, preco, preco_produtos_fixo, duracao_minutos, tipo_cobranca, ativo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1)
     `;
     const result = db.run(sql, [
       id_usuario,
       nome,
       descricao,
       parseFloat(preco),
+      taxaProdutosFixo,
       duracaoFinal,
       cobranca
     ]);
     return this.findById(result.lastInsertRowid);
   }
 
-  static update(id_servico, { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca }) {
+  static update(id_servico, { id_usuario, nome, descricao, preco, preco_produtos_fixo, duracao_minutos, tipo_cobranca }) {
     const atual = this.findById(id_servico);
     if (!atual) return null;
     if (id_usuario && parseInt(atual.id_usuario, 10) !== parseInt(id_usuario, 10)) {
@@ -41,12 +45,16 @@ class ServicoModel {
     const duracaoFinal = cobrancaFinal === 'por_hora'
       ? 60
       : (duracao_minutos !== undefined ? parseInt(duracao_minutos, 10) : atual.duracao_minutos);
+    const taxaProdutosFixo = preco_produtos_fixo !== undefined
+      ? (preco_produtos_fixo === null || preco_produtos_fixo === '' ? 0 : Math.max(0, parseFloat(preco_produtos_fixo) || 0))
+      : parseFloat(atual.preco_produtos_fixo || 0);
 
     db.run(
       `UPDATE servico_ofertado
        SET nome = COALESCE(?, nome),
            descricao = COALESCE(?, descricao),
            preco = COALESCE(?, preco),
+           preco_produtos_fixo = ?,
            duracao_minutos = ?,
            tipo_cobranca = ?
        WHERE id_servico = ?`,
@@ -54,6 +62,7 @@ class ServicoModel {
         nome || null,
         descricao !== undefined ? descricao : null,
         preco !== undefined ? parseFloat(preco) : null,
+        taxaProdutosFixo,
         duracaoFinal,
         cobrancaFinal,
         id_servico

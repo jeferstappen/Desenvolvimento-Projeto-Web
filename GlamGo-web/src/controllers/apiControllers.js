@@ -10,6 +10,7 @@ const AtendimentoModel = require('../models/AtendimentoModel');
 const TransacaoModel = require('../models/TransacaoModel');
 const AvaliacaoModel = require('../models/AvaliacaoModel');
 const ReembolsoModel = require('../models/ReembolsoModel');
+const SuporteModel = require('../models/SuporteModel');
 const { verifyPassword } = require('../utils/crypto');
 const { db } = require('../../database/db');
 const config = require('../config');
@@ -480,7 +481,7 @@ class EspacoController {
 
   static async reserve(req, res) {
     try {
-      const { id_freelancer, duracao_horas, servico_selecionado, preco_hora_override, modalidade_espaco, modalidade_reserva } = req.body;
+      const { id_freelancer, duracao_horas, servico_selecionado, preco_hora_override, taxa_produtos_fixo, modalidade_espaco, modalidade_reserva } = req.body;
       if (!id_freelancer) {
         return res.status(400).json({ success: false, error: 'id_freelancer é obrigatório para reserva.' });
       }
@@ -489,6 +490,7 @@ class EspacoController {
         duracao_horas,
         servico_selecionado,
         preco_hora_override,
+        taxa_produtos_fixo,
         modalidade_espaco: modalidade_espaco || modalidade_reserva || 'sem_produtos'
       });
       return res.status(200).json({
@@ -749,7 +751,7 @@ class ServicoController {
 
   static async create(req, res) {
     try {
-      const { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha } = req.body;
+      const { id_usuario, nome, descricao, preco, preco_produtos_fixo, duracao_minutos, tipo_cobranca, senha } = req.body;
       if (!id_usuario || !nome || preco === undefined) {
         return res.status(400).json({ success: false, error: 'Campos obrigatórios: id_usuario, nome e preco.' });
       }
@@ -776,6 +778,7 @@ class ServicoController {
         nome,
         descricao,
         preco,
+        preco_produtos_fixo: req.body.preco_produtos_fixo,
         duracao_minutos: cobranca === 'por_hora' ? 60 : (duracao_minutos || 60),
         tipo_cobranca: cobranca
       });
@@ -793,7 +796,7 @@ class ServicoController {
   static async update(req, res) {
     try {
       const id = parseInt(req.params.id, 10);
-      const { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha } = req.body;
+      const { id_usuario, nome, descricao, preco, preco_produtos_fixo, duracao_minutos, tipo_cobranca, senha } = req.body;
 
       // RF13: Confirmação de senha obrigatória para editar serviço
       if (!senha) {
@@ -821,6 +824,7 @@ class ServicoController {
         nome,
         descricao,
         preco,
+        preco_produtos_fixo,
         duracao_minutos,
         tipo_cobranca: user.tipo_perfil === 'Salao' ? 'por_hora' : tipo_cobranca
       });
@@ -1044,6 +1048,136 @@ class AvaliacaoController {
   }
 }
 
+class SuporteController {
+  // RF25: Central de Perguntas Frequentes (FAQ) filtrada dinamicamente pelo perfil do usuário
+  static async getFaq(req, res) {
+    try {
+      const perfil = req.query.perfil || 'Cliente';
+      const busca = req.query.q || req.query.busca || '';
+      const categoria = req.query.categoria || '';
+      const resultado = SuporteModel.getFaqByPerfil(perfil, busca, categoria);
+      return res.status(200).json({
+        success: true,
+        ...resultado
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // RF26 & RF27: Listar tickets (do usuário ou todos no painel admin com filtros)
+  static async listTickets(req, res) {
+    try {
+      const { id_usuario, status, categoria, papel_usuario, busca } = req.query;
+      const { tickets, resumo } = SuporteModel.listTickets({
+        id_usuario,
+        status,
+        categoria,
+        papel_usuario,
+        busca
+      });
+      return res.status(200).json({
+        success: true,
+        count: tickets.length,
+        resumo,
+        categorias: SuporteModel.getCategorias(),
+        statuses: SuporteModel.getStatuses(),
+        priorities: SuporteModel.getPriorities(),
+        tickets
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  static async getTicketById(req, res) {
+    try {
+      const ticket = SuporteModel.getById(req.params.id);
+      if (!ticket) {
+        return res.status(404).json({ success: false, error: 'Chamado de suporte não encontrado.' });
+      }
+      return res.status(200).json({ success: true, ticket });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // RF26: Abrir novo chamado de suporte categorizado por assunto com vínculo opcional a atendimento
+  static async createTicket(req, res) {
+    try {
+      const { id_usuario, papel_usuario, categoria, assunto, descricao, id_atendimento, prioridade } = req.body;
+      if (!id_usuario || !categoria || !assunto || !descricao) {
+        return res.status(400).json({
+          success: false,
+          error: 'id_usuario, categoria, assunto e descricao são obrigatórios para abrir um chamado.'
+        });
+      }
+
+      const ticket = SuporteModel.createTicket({
+        id_usuario: parseInt(id_usuario, 10),
+        papel_usuario,
+        categoria,
+        assunto,
+        descricao,
+        id_atendimento,
+        prioridade
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Chamado ${ticket.protocolo} aberto com sucesso! Acompanhe o status em Ajuda e Suporte.`,
+        ticket
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
+  // RF26: Usuário envia réplica / complemento no histórico do chamado
+  static async addUserMessage(req, res) {
+    try {
+      const { id_usuario, mensagem } = req.body;
+      const ticket = SuporteModel.adicionarMensagemUsuario(req.params.id, { id_usuario, mensagem });
+      return res.status(200).json({
+        success: true,
+        message: 'Mensagem adicionada ao histórico do chamado.',
+        ticket
+      });
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  }
+
+  // RF27: Administrador responde e altera status/prioridade do chamado no painel administrativo
+  static async adminUpdateTicket(req, res) {
+    try {
+      const { resposta_admin, status, prioridade, id_admin } = req.body;
+      if (!status && (!resposta_admin || !String(resposta_admin).trim()) && !prioridade) {
+        return res.status(400).json({
+          success: false,
+          error: 'Informe uma resposta e/ou novo status para atualizar o chamado.'
+        });
+      }
+
+      const ticket = SuporteModel.responderEAtualizar(req.params.id, {
+        resposta_admin,
+        status,
+        prioridade,
+        id_admin: id_admin ? parseInt(id_admin, 10) : 99
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: `Chamado ${ticket.protocolo} atualizado para "${ticket.status}" com sucesso!`,
+        ticket
+      });
+    } catch (err) {
+      const code = err.message.includes('Apenas usuários com perfil Administrador') ? 403 : 400;
+      return res.status(code).json({ success: false, error: err.message });
+    }
+  }
+}
+
 module.exports = {
   AuthController,
   UsuarioController,
@@ -1054,5 +1188,6 @@ module.exports = {
   PagamentoController,
   ReembolsoController,
   AvaliacaoController,
+  SuporteController,
   AdminController
 };

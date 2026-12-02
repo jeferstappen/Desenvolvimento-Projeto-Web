@@ -118,7 +118,7 @@ window.renderPerfilView = function() {
           <span style="color: var(--text-muted);">›</span>
         </div>
 
-        <div class="settings-menu-item" onclick="UI.showToast('Central de Atendimento GlamGo 24/7', 'info')">
+        <div class="settings-menu-item" onclick="window.location.hash = '#/perfil/suporte'" style="cursor: pointer;">
           <div class="settings-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
             <span>Ajuda e Suporte</span>

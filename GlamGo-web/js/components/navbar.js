@@ -103,6 +103,11 @@ window.renderNavbar = function() {
         icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>`
       },
       {
+        label: 'Suporte',
+        route: '/admin/suporte',
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>`
+      },
+      {
         label: 'Perfil',
         route: '/perfil',
         icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`
@@ -111,7 +116,9 @@ window.renderNavbar = function() {
   }
 
   navEl.innerHTML = navItems.map(item => {
-    const isActive = currentRoute === item.route || (item.route === '/perfil' && currentRoute.startsWith('/perfil'));
+    const isActive = currentRoute === item.route
+      || (item.route === '/perfil' && currentRoute.startsWith('/perfil'))
+      || (item.route === '/admin' && currentRoute === '/admin/home');
     return `
       <button class="nav-item ${isActive ? 'active' : ''}" onclick="window.location.hash = '#${item.route}'">
         ${item.icon}

@@ -771,7 +771,10 @@ class StateManager {
       if (espaco.status === 'Reservado') {
         const duracaoHoras = parseFloat(options.duracao_horas) || 1;
         const modalidade = options.modalidade_espaco || 'sem_produtos';
-        const precoPadrao = modalidade === 'com_produtos' && espaco.preco_hora_com_produtos
+        const taxaProdutosFixo = (modalidade === 'com_produtos' && options.taxa_produtos_fixo && parseFloat(options.taxa_produtos_fixo) > 0)
+          ? parseFloat(options.taxa_produtos_fixo)
+          : 0;
+        const precoPadrao = (modalidade === 'com_produtos' && taxaProdutosFixo <= 0 && espaco.preco_hora_com_produtos)
           ? parseFloat(espaco.preco_hora_com_produtos)
           : parseFloat(espaco.preco_hora_sem_produtos || espaco.preco_hora || 0);
         const precoHora = parseFloat(options.preco_hora_override || precoPadrao);
@@ -779,7 +782,7 @@ class StateManager {
         espaco.duracao_horas = duracaoHoras;
         espaco.modalidade_reserva = modalidade;
         espaco.servico_selecionado = servicoNome;
-        espaco.valor_reserva_total = Math.round(precoHora * duracaoHoras * 100) / 100;
+        espaco.valor_reserva_total = Math.round(((precoHora * duracaoHoras) + taxaProdutosFixo) * 100) / 100;
 
         if (this.state.rolesData && this.state.rolesData.freelancer) {
           this.state.rolesData.freelancer.reservaAtiva = {
@@ -1101,17 +1104,21 @@ class StateManager {
     return (this.state.servicosOfertados || []).filter(s => s.id_usuario === id_usuario || s.id_usuario == id_usuario);
   }
 
-  async adicionarServico({ id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha }) {
+  async adicionarServico({ id_usuario, nome, descricao, preco, preco_produtos_fixo = 0, duracao_minutos, tipo_cobranca, senha }) {
     if (!this.state.servicosOfertados) this.state.servicosOfertados = [];
     const proId = id_usuario || (this.state.currentUser && this.state.currentUser.id_usuario) || 2;
     const isSalao = this.state.currentRole === 'salao';
     const cobranca = tipo_cobranca || (isSalao ? 'por_hora' : 'fixo');
+    const taxaProdutosFixo = (preco_produtos_fixo !== undefined && preco_produtos_fixo !== null && preco_produtos_fixo !== '')
+      ? Math.max(0, parseFloat(preco_produtos_fixo) || 0)
+      : 0;
     const novo = {
       id_servico: Date.now(),
       id_usuario: proId,
       nome,
       descricao: descricao || '',
       preco: parseFloat(preco),
+      preco_produtos_fixo: taxaProdutosFixo,
       duracao_minutos: cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60),
       tipo_cobranca: cobranca
     };
@@ -1123,6 +1130,7 @@ class StateManager {
           nome,
           descricao,
           preco: novo.preco,
+          preco_produtos_fixo: novo.preco_produtos_fixo,
           duracao_minutos: novo.duracao_minutos,
           tipo_cobranca: cobranca,
           senha
@@ -1130,6 +1138,7 @@ class StateManager {
         if (res && res.servico) {
           novo.id_servico = res.servico.id_servico;
           novo.tipo_cobranca = res.servico.tipo_cobranca || cobranca;
+          novo.preco_produtos_fixo = parseFloat(res.servico.preco_produtos_fixo || 0);
         }
       } catch (e) {
         throw e;
@@ -1141,13 +1150,16 @@ class StateManager {
     return novo;
   }
 
-  async editarServico(id_servico, { id_usuario, nome, descricao, preco, duracao_minutos, tipo_cobranca, senha }) {
+  async editarServico(id_servico, { id_usuario, nome, descricao, preco, preco_produtos_fixo, duracao_minutos, tipo_cobranca, senha }) {
     if (!this.state.servicosOfertados) {
       this.state.servicosOfertados = JSON.parse(JSON.stringify(defaultState.servicosOfertados || []));
     }
     const proId = id_usuario || (this.state.currentUser && this.state.currentUser.id_usuario) || 2;
     const isSalao = this.state.currentRole === 'salao';
     const cobranca = tipo_cobranca || (isSalao ? 'por_hora' : 'fixo');
+    const taxaProdutosFixo = (preco_produtos_fixo !== undefined && preco_produtos_fixo !== null && preco_produtos_fixo !== '')
+      ? Math.max(0, parseFloat(preco_produtos_fixo) || 0)
+      : 0;
 
     if (window.API) {
       try {
@@ -1156,6 +1168,7 @@ class StateManager {
           nome,
           descricao,
           preco: parseFloat(preco),
+          preco_produtos_fixo: taxaProdutosFixo,
           duracao_minutos: cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60),
           tipo_cobranca: cobranca,
           senha
@@ -1173,6 +1186,7 @@ class StateManager {
       alvo.nome = nome;
       alvo.descricao = descricao || '';
       alvo.preco = parseFloat(preco);
+      alvo.preco_produtos_fixo = taxaProdutosFixo;
       alvo.duracao_minutos = cobranca === 'por_hora' ? 60 : (parseInt(duracao_minutos, 10) || 60);
       alvo.tipo_cobranca = cobranca;
     }
