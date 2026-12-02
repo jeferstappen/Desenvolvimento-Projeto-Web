@@ -197,6 +197,11 @@ window.UI = {
   },
 
   openReservaEspacoModal(idEspaco, idSalaoParam = null) {
+    // RF29: Bloquear reserva de espaço se Freelancer não possuir foto validada
+    if (window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Reservar espaço em Salão Parceiro')) {
+      return;
+    }
+
     const state = window.appState.getState();
     const espaco = (state.espacos || []).find(e => e.id_espaco == idEspaco) || (state.espacos && state.espacos[0]);
     if (!espaco) return;
@@ -268,7 +273,7 @@ window.UI = {
     this.openModal(`
       <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
         <h3 class="modal-title">Reservar no Salão Parceiro</h3>
-        <p class="modal-description">RF11 • Escolha o espaço, a modalidade de produtos e o tempo em horas.</p>
+        <p class="modal-description">Escolha o espaço, a modalidade de produtos e o tempo em horas.</p>
 
         <div style="background: var(--bg-subtle); padding: 10px 12px; border-radius: var(--radius-sm); margin-bottom: 12px;">
           <div class="flex justify-between items-center">
@@ -292,7 +297,7 @@ window.UI = {
 
         <!-- 2. RF11: Escolha da Modalidade (Apenas Espaço vs Espaço + Produtos Básicos) -->
         <div class="form-group" style="margin-bottom: 12px;">
-          <label class="form-label">2. Modalidade de Produtos (RF11)</label>
+          <label class="form-label">2. Modalidade de Produtos</label>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <div id="card-mod-sem-produtos" onclick="window.selecionarModalidadeEspaco('sem_produtos')"
               style="padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; border: 2px solid var(--primary-teal); background: rgba(13,148,136,0.08);">
@@ -355,7 +360,7 @@ window.UI = {
         </div>
 
         <div class="badge badge-amber" style="width: 100%; justify-content: center; padding: 8px; margin-bottom: 14px; font-size: 0.74rem;">
-          ⏱ Regra: 30 minutos de tolerância. Insumos específicos do salão podem ser lançados no fechamento (RF13).
+          ⏱ Regra: 30 minutos de tolerância. Insumos específicos do salão podem ser lançados no fechamento.
         </div>
 
         <button class="btn btn-primary" onclick="window.confirmarReservaSalaoPersonalizada(${espaco.id_espaco})">
@@ -424,9 +429,14 @@ window.UI = {
   },
 
   openNovoEspacoModal() {
+    // RF29: Bloquear anúncio de espaço se Salão Parceiro não possuir foto validada
+    if (window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Anunciar novo espaço na plataforma')) {
+      return;
+    }
+
     this.openModal(`
       <h3 class="modal-title">Cadastrar Novo Espaço Ocioso</h3>
-      <p class="modal-description">RF12 • Defina a tarifa base (Coworking Seco) e a tarifa opcional com produtos básicos inclusos.</p>
+      <p class="modal-description">Defina a tarifa base (Coworking Seco) e a tarifa opcional com produtos básicos inclusos.</p>
 
       <form id="form-novo-espaco" onsubmit="event.preventDefault(); UI.salvarNovoEspaco();">
         <div class="form-group">
@@ -991,7 +1001,7 @@ window.UI = {
           </div>
           <div>
             <h3 class="modal-title" style="margin:0;font-size:1.1rem;color:var(--text-primary);">Recusar Atendimento</h3>
-            <p class="text-xs text-muted" style="margin:0;">RF06 • Gestão de solicitações da profissional</p>
+            <p class="text-xs text-muted" style="margin:0;">Gestão de solicitações da profissional</p>
           </div>
         </div>
 
@@ -1172,6 +1182,11 @@ window.confirmarReservaSalaoPersonalizada = async function(fallbackEspacoId) {
 };
 
 window.aceitarSolicitacaoAtendimento = async function(idAtendimento) {
+  // RF29: Bloquear aceite de chamados se Freelancer não possuir foto validada
+  if (window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Aceitar chamado de atendimento')) {
+    return;
+  }
+
   const sucesso = await window.appState.aceitarAtendimento(idAtendimento);
   if (sucesso) {
     if (window.UI && window.UI.showToast) {

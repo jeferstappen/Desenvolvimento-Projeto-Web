@@ -120,7 +120,7 @@ window.renderAdminView = function(activeSection = 'metricas') {
         <h2 class="view-page-title">${isSuporte ? 'Central de Chamados (Suporte)' : 'Painel Geral de Métricas'}</h2>
         <p class="view-page-subtitle">
           ${isSuporte
-            ? 'Visualize, filtre, responda e atualize o status dos tickets abertos pelos usuários (RF27)'
+            ? 'Visualize, filtre, responda e atualize o status dos tickets abertos pelos usuários'
             : 'Monitoramento da infraestrutura, transações e chamados conectados ao banco'}
         </p>
       </div>
@@ -139,7 +139,7 @@ window.renderAdminView = function(activeSection = 'metricas') {
         <!-- Atalho de Chamados Pendentes no Dashboard -->
         <div class="surface-card" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-left: 4px solid ${pendentesCount > 0 ? '#F59E0B' : '#10B981'}; cursor: pointer;" onclick="window.location.hash = '#/admin/suporte'">
           <div>
-            <div class="text-xs font-extrabold text-muted" style="text-transform: uppercase;">Central de Suporte (RF27)</div>
+            <div class="text-xs font-extrabold text-muted" style="text-transform: uppercase;">Central de Suporte</div>
             <div class="font-extrabold text-sm text-primary" style="margin-top: 2px;">
               ${S.resumo.abertos || 0} aberto(s) • ${S.resumo.em_analise || 0} em análise • ${S.resumo.total || 0} total
             </div>
@@ -171,7 +171,7 @@ window.renderAdminView = function(activeSection = 'metricas') {
           <div class="stat-widget">
             <div class="stat-widget-label">Taxa Média Retenção</div>
             <div class="stat-widget-value text-emerald" id="admin-taxa-display">${taxaRet}</div>
-            <span class="text-xs text-muted">Comissão Plataforma (RF10)</span>
+            <span class="text-xs text-muted">Comissão Plataforma</span>
           </div>
         </div>
 
@@ -381,7 +381,7 @@ window.openAdminResponderTicketModal = function(idTicket) {
     <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
         <div>
-          <span class="badge badge-teal" style="font-size: 0.68rem;">RF27 • Gestão de Chamado</span>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">Gestão de Chamado</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0; font-size: 1rem;">${escapeHtmlAdmin(ticket.protocolo)}</h3>
           <p class="text-xs text-muted" style="margin: 2px 0 0 0;">${escapeHtmlAdmin(ticket.usuario_nome)} (${escapeHtmlAdmin(perfilLabel)}) • ${escapeHtmlAdmin(ticket.usuario_email || '')}</p>
         </div>

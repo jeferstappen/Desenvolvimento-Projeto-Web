@@ -60,7 +60,7 @@ function renderFinalizarAtendimentoContent(at) {
     <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-emerald" style="font-size: 0.68rem;">RF03 & RF13 • Encerramento & Adicionais</span>
+          <span class="badge badge-emerald" style="font-size: 0.68rem;">Encerramento & Adicionais</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Finalizar Atendimento</h3>
           <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Lance serviços extras ou insumos específicos do salão antes de fechar:</p>
         </div>
@@ -86,7 +86,7 @@ function renderFinalizarAtendimentoContent(at) {
       <!-- MODALIDADE 3 (RF13): Insumos Específicos / Extras do Salão (Repasse Direto ao Salão) -->
       <div class="surface-card" style="padding: 12px; margin-bottom: 12px; border: 1.5px solid #0D9488; background: rgba(13,148,136,0.04);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <div class="text-xs font-extrabold text-teal">🧴 Insumos Específicos do Salão (RF13)</div>
+          <div class="text-xs font-extrabold text-teal">🧴 Insumos Específicos do Salão</div>
           <span class="badge badge-teal" style="font-size: 0.62rem;">100% repassado ao Salão</span>
         </div>
         <p class="text-xs text-muted" style="margin: 0 0 8px 0; line-height: 1.35;">
@@ -109,7 +109,7 @@ function renderFinalizarAtendimentoContent(at) {
 
       <!-- Serviços Adicionais da Freelancer (RF03) -->
       <div class="surface-card" style="padding: 12px; margin-bottom: 12px; border: 1px dashed var(--border-subtle);">
-        <div class="text-xs font-bold text-primary" style="margin-bottom: 8px;">✂️ Serviços Adicionais da Freelancer (RF03)</div>
+        <div class="text-xs font-bold text-primary" style="margin-bottom: 8px;">✂️ Serviços Adicionais da Freelancer</div>
         ${catalogo.length > 0 ? `
           <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;">
             ${catalogo.slice(0, 4).map(s => `
@@ -280,7 +280,7 @@ function renderCheckoutClienteContent(at) {
     <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-teal" style="font-size: 0.68rem;">RF05 • Pagamento Pós-Atendimento</span>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">Pagamento Pós-Atendimento</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Pagar pelo Serviço</h3>
           <p class="text-xs text-muted" style="margin: 2px 0 0 0;">O atendimento foi finalizado. Escolha sua forma de pagamento:</p>
         </div>
@@ -390,7 +390,7 @@ function renderReembolsoModalContent(at) {
     <div style="max-height: 84vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-amber" style="font-size: 0.68rem;">RF04 • Solicitação de Reembolso</span>
+          <span class="badge badge-amber" style="font-size: 0.68rem;">Solicitação de Reembolso</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Como deseja receber seu reembolso?</h3>
           <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Atendimento #${at.id_atendimento} • ${at.servico}</p>
         </div>
@@ -605,7 +605,7 @@ function renderAvaliacaoModalContent(at, papelAvaliador) {
     <div style="max-height: 85vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
         <div>
-          <span class="badge badge-teal" style="font-size: 0.68rem;">${isCliente ? 'RF15' : 'RF16'} • Avaliação Bidirecional</span>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">Avaliação Bidirecional</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Avaliar Atendimento</h3>
           <p class="text-xs text-muted" style="margin: 2px 0 0 0;">${at.servico}</p>
         </div>
@@ -614,7 +614,7 @@ function renderAvaliacaoModalContent(at, papelAvaliador) {
 
       <!-- Aviso de Avaliação Cega (RF18) -->
       <div style="background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.35); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 14px; font-size: 0.74rem; color: #92400E; line-height: 1.4;">
-        🔒 <strong>Avaliação Cega (RF18):</strong> Sua nota e comentário ficam ocultos até que a outra parte também avalie este atendimento ou após o prazo de <strong>24 horas</strong>, garantindo imparcialidade no cálculo das médias.
+        🔒 <strong>Avaliação Cega:</strong> Sua nota e comentário ficam ocultos até que a outra parte também avalie este atendimento ou após o prazo de <strong>24 horas</strong>, garantindo imparcialidade no cálculo das médias.
       </div>
 
       <!-- Bloco Principal: Avaliar Freelancer (se Cliente) ou Cliente (se Freelancer/Salão) -->
@@ -793,7 +793,7 @@ window.enviarAvaliacaoAction = async function(idAtendimento) {
       <p class="text-xs text-secondary" style="line-height: 1.45; margin-bottom: 16px;">
         ${liberada
           ? `Ambas as partes avaliaram este atendimento! Sua nota e comentário já estão visíveis no perfil público de <strong>${nomeAvaliadoPrincipal}</strong> e a média foi recalculada.`
-          : `Pela regra de <strong>Avaliação Cega (RF18)</strong>, sua nota e comentário serão liberados no perfil público de <strong>${nomeAvaliadoPrincipal}</strong> assim que a outra parte também avaliar ou após o prazo de <strong>24 horas</strong>.`}
+          : `Pela regra de <strong>Avaliação Cega</strong>, sua nota e comentário serão liberados no perfil público de <strong>${nomeAvaliadoPrincipal}</strong> assim que a outra parte também avaliar ou após o prazo de <strong>24 horas</strong>.`}
       </p>
 
       ${liberada ? `
@@ -891,7 +891,7 @@ window.UI.openAvaliacoesPublicasModal = async function(idUsuario, nomeUsuario = 
     <div style="max-height: 82vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;">
         <div>
-          <span class="badge badge-emerald" style="font-size: 0.68rem;">RF17 • Avaliações Públicas</span>
+          <span class="badge badge-emerald" style="font-size: 0.68rem;">Avaliações Públicas</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">${nomeUsuario}</h3>
         </div>
         <button class="btn-ghost" onclick="UI.closeModal()">✕</button>

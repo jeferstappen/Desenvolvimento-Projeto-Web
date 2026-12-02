@@ -8,14 +8,14 @@
  * 5. Seletor de horários com detecção de conflito e bloqueio da janela de duração ocupada
  */
 
-// Estado transitório do agendamento
+// Estado transitório do agendamento (sincronizado com GlamGoClock em tempo real)
 window._agendamentoState = {
   profissional: null,
   servicosSelecionados: [], // IDs dos serviços selecionados
-  dataSelecionada: '2026-10-19', // Hoje
+  dataSelecionada: window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10),
   horarioSelecionado: null,
-  mesVisualizado: 9, // Outubro (0-indexed: 9 = Outubro)
-  anoVisualizado: 2026
+  mesVisualizado: window.GlamGoClock ? window.GlamGoClock.getMonthIndex() : new Date().getMonth(),
+  anoVisualizado: window.GlamGoClock ? window.GlamGoClock.getYear() : new Date().getFullYear()
 };
 
 // =========================================================================
@@ -153,7 +153,7 @@ window.UI.openGerenciarServicosModal = function() {
 
           <div style="background: rgba(13,148,136,0.08); padding: 10px; border-radius: var(--radius-xs); margin-bottom: 14px; font-size: 0.75rem; color: var(--text-secondary); display: flex; gap: 8px; align-items: center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-teal)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            <span>Por segurança (RF13), sua senha cadastrada será solicitada para validar a criação, edição ou exclusão.</span>
+            <span>Por segurança, sua senha cadastrada será solicitada para validar a criação, edição ou exclusão.</span>
           </div>
 
           <button type="submit" class="btn btn-emerald">
@@ -187,7 +187,7 @@ window.abrirEditarServicoModal = function(servicoId, userId) {
     <div style="text-align: left;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-teal" style="font-size: 0.68rem;">RF13 • Edição Segura</span>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">Edição Segura</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Editar Serviço Ofertado</h3>
         </div>
         <button class="btn-ghost" onclick="UI.openGerenciarServicosModal()">✕</button>
@@ -627,6 +627,11 @@ window.executarExclusaoServicoFinal = async function(servicoId, userId, nomeEnco
 // 2. TELA FLUTUANTE DE AGENDAMENTO (Ao clicar no Profissional ou Salão)
 // =========================================================================
 window.UI.openAgendamentoModal = function(idAlvo, tipoAlvo = 'freelancer') {
+  // RF29: Bloquear agendamento e solicitação de atendimento para Cliente sem foto de perfil validada
+  if (window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Agendar ou solicitar atendimento')) {
+    return;
+  }
+
   const state = window.appState.getState();
   let entity = null;
   let isSalao = (tipoAlvo === 'salao');
@@ -650,10 +655,10 @@ window.UI.openAgendamentoModal = function(idAlvo, tipoAlvo = 'freelancer') {
     isSalao,
     servicosDisponiveis: servicos,
     servicosSelecionados: primeiroServicoId ? [primeiroServicoId] : [],
-    dataSelecionada: '2026-10-19', // Hoje
+    dataSelecionada: window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10),
     horarioSelecionado: null,
-    mesVisualizado: 9, // Outubro (0-indexed)
-    anoVisualizado: 2026
+    mesVisualizado: window.GlamGoClock ? window.GlamGoClock.getMonthIndex() : new Date().getMonth(),
+    anoVisualizado: window.GlamGoClock ? window.GlamGoClock.getYear() : new Date().getFullYear()
   };
 
   renderAgendamentoModalContent();
@@ -791,7 +796,7 @@ function renderAgendamentoModalContent() {
         <!-- Feedback de Validação da Regra de 1 Mês -->
         <div style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">
           <span style="color: var(--primary-teal);">●</span>
-          <span>Hoje é <strong>19/10/2026</strong>. Agendamentos permitidos até <strong>19/11/2026</strong>. Datas anteriores e posteriores estão bloqueadas.</span>
+          <span>Hoje é <strong>${window.GlamGoClock ? window.GlamGoClock.getTodayBR() : ''}</strong>. Agendamentos permitidos até <strong>${window.GlamGoClock ? window.GlamGoClock.getMaxBookingDateBR() : ''}</strong>. Datas anteriores e posteriores estão bloqueadas.</span>
         </div>
       </div>
 
@@ -890,16 +895,19 @@ function renderMiniCalendarHtml(ano, mes, dataSelecionadaStr) {
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
 
-  // Regra de data:
-  // Data base atual do sistema: 19 de Outubro de 2026 (Segunda-feira)
-  const hojeAno = 2026;
-  const hojeMes = 9; // Outubro (0-indexed)
-  const hojeDia = 19;
+  // Regra de data em tempo real (sincronizada via GlamGoClock / API /api/system/time)
+  const hojeParts = window.GlamGoClock ? window.GlamGoClock.getParts() : { year: new Date().getFullYear(), month: new Date().getMonth() + 1, day: new Date().getDate() };
+  const hojeAno = hojeParts.year;
+  const hojeMes = hojeParts.month - 1; // 0-indexed
+  const hojeDia = hojeParts.day;
+  const hojeIso = window.GlamGoClock ? window.GlamGoClock.getTodayIso() : `${hojeAno}-${String(hojeParts.month).padStart(2, '0')}-${String(hojeDia).padStart(2, '0')}`;
+  const hojeDiaMesBR = window.GlamGoClock ? window.GlamGoClock.getTodayDayMonthBR() : `${String(hojeDia).padStart(2, '0')}/${String(hojeParts.month).padStart(2, '0')}`;
 
-  // Limite estrito de 1 mês à frente: 19 de Novembro de 2026
-  const limiteAno = 2026;
-  const limiteMes = 10; // Novembro (0-indexed)
-  const limiteDia = 19;
+  // Limite estrito de 1 mês à frente a partir de hoje
+  const limParts = window.GlamGoClock ? window.GlamGoClock.getMaxBookingDateParts() : { year: hojeAno, monthIndex: hojeMes + 1, day: hojeDia };
+  const limiteAno = limParts.year;
+  const limiteMes = limParts.monthIndex; // 0-indexed
+  const limiteDia = limParts.day;
 
   // Mapear agendamentos reais existentes no sistema para esta entidade (freelancer ou salão)
   const state = window.appState.getState();
@@ -924,7 +932,7 @@ function renderMiniCalendarHtml(ano, mes, dataSelecionadaStr) {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = hojeIso;
     }
 
     if (iso) {
@@ -1013,7 +1021,7 @@ function renderMiniCalendarHtml(ano, mes, dataSelecionadaStr) {
         </div>
         <div style="display: flex; align-items: center; gap: 5px;">
           <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #000000;"></span>
-          <span>Hoje (19/10)</span>
+          <span>Hoje (${hojeDiaMesBR})</span>
         </div>
         <div style="display: flex; align-items: center; gap: 5px;">
           <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #000000;"></span>
@@ -1061,7 +1069,7 @@ function calcularSlotsComConflito(idProfissional, dataIso, duracaoTotalMinutos) 
     if (!atDataIso && at.data) {
       const m = at.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) atDataIso = m[1];
-      else if (at.data.toLowerCase().includes('hoje')) atDataIso = '2026-10-19';
+      else if (at.data.toLowerCase().includes('hoje')) atDataIso = (window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10));
     }
 
     if (atDataIso === dataIso) {
@@ -1184,8 +1192,14 @@ window.navMesCalendario = function(direction) {
     novoAno++;
   }
 
-  // Limite: 10/2026 (Outubro) ou 11/2026 (Novembro)
-  if (novoAno === 2026 && (novoMes === 9 || novoMes === 10)) {
+  // Limite dinâmico de 1 mês a partir da data atual em tempo real
+  const hojeParts = window.GlamGoClock ? window.GlamGoClock.getParts() : { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
+  const limParts = window.GlamGoClock ? window.GlamGoClock.getMaxBookingDateParts() : { year: hojeParts.year, monthIndex: hojeParts.month };
+  const minYm = hojeParts.year * 12 + (hojeParts.month - 1);
+  const maxYm = limParts.year * 12 + limParts.monthIndex;
+  const candYm = novoAno * 12 + novoMes;
+
+  if (candYm >= minYm && candYm <= maxYm) {
     S.mesVisualizado = novoMes;
     S.anoVisualizado = novoAno;
     renderAgendamentoModalContent();

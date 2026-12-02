@@ -64,6 +64,7 @@ window.renderFreelancerHomeView = function() {
 
   return `
     <div class="view-content-padded animate-fade-in">
+      ${window.renderFotoPendenteBanner ? window.renderFotoPendenteBanner() : ''}
       ${reservaHtml}
 
       <!-- Solicitações Pendentes (RF06: Visualizar, Aceitar ou Recusar) -->
@@ -72,7 +73,7 @@ window.renderFreelancerHomeView = function() {
           <div class="flex items-center justify-between" style="margin-bottom: 10px;">
             <div class="flex items-center gap-2">
               <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#F59E0B; box-shadow:0 0 0 3px rgba(245,158,11,0.25);"></span>
-              <h4 class="text-xs font-bold text-muted" style="text-transform: uppercase; letter-spacing: 0.5px;">SOLICITAÇÕES PENDENTES (RF06)</h4>
+              <h4 class="text-xs font-bold text-muted" style="text-transform: uppercase; letter-spacing: 0.5px;">SOLICITAÇÕES PENDENTES</h4>
             </div>
             <span class="badge badge-amber" style="font-weight: 700;">${solicitacoesPendentes.length} pendente${solicitacoesPendentes.length > 1 ? 's' : ''}</span>
           </div>
@@ -105,7 +106,7 @@ window.renderFreelancerHomeView = function() {
                     <div style="flex: 1;">
                       <h4 class="font-extrabold text-sm text-primary" style="margin: 0; line-height: 1.2;">${clienteNome}</h4>
                       <div class="flex items-center gap-2" style="margin-top: 2px;">
-                        <span class="badge badge-emerald" style="font-size: 0.68rem; padding: 2px 6px;" title="Nota média da Cliente (RF17)">⭐ Nota Cliente: ${rating}</span>
+                        <span class="badge badge-emerald" style="font-size: 0.68rem; padding: 2px 6px;" title="Nota média da Cliente">⭐ Nota Cliente: ${rating}</span>
                         <span class="text-xs text-secondary font-medium">📍 ${km} km</span>
                       </div>
                     </div>
@@ -236,7 +237,7 @@ window.renderFreelancerHomeView = function() {
         const localTipo = proximo.tipo === 'Domicílio' ? 'Domicílio' : (proximo.salao_nome || 'No Salão');
 
         return `
-          <div class="surface-card flex items-center justify-between" style="padding: 12px 16px; cursor: pointer;" onclick="if(window.selectAgendaDate) window.selectAgendaDate('${proximo.data_agendamento || '2026-10-19'}'); window.location.hash = '#/freelancer/agenda';">
+          <div class="surface-card flex items-center justify-between" style="padding: 12px 16px; cursor: pointer;" onclick="if(window.selectAgendaDate) window.selectAgendaDate('${proximo.data_agendamento || (window.GlamGoClock ? window.GlamGoClock.getTodayIso() : '')}'); window.location.hash = '#/freelancer/agenda';">
             <div class="flex items-center gap-3">
               <div style="background: var(--bg-subtle); padding: 8px; border-radius: var(--radius-xs); font-weight: 800; font-size: 0.85rem; color: var(--primary-teal);">
                 ${hora}

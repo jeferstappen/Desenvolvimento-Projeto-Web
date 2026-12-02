@@ -16,7 +16,7 @@ window.renderFreelancerEspacosView = function () {
     <div class="view-content-padded animate-fade-in">
       <div style="margin-bottom: 16px;">
         <h2 class="view-page-title">Salões & Serviços Parceiros</h2>
-        <p class="view-page-subtitle">Escolha qual serviço/espaço do Salão Parceiro deseja e por quantas horas (RF01 & RF02)</p>
+        <p class="view-page-subtitle">Escolha qual serviço/espaço do Salão Parceiro deseja e por quantas horas</p>
       </div>
 
       ${reservaAtiva && reservaAtiva.tempoRestanteSegundos > 0 ? `

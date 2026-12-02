@@ -693,6 +693,186 @@ async function runTests() {
   assert(resSemProdFixo.status === 200 && parseFloat(resSemProdFixo.data.espaco.valor_reserva_total) === 150,
     'Reserva 3h × R$ 50/h sem produtos ignora taxa fixa = R$ 150.00');
 
+  // ==================================================================
+  // 10. RF30, RF28 & RF29: Google OAuth 2.0, Foto Pós-Cadastro ("Agora não") e Bloqueios
+  // ==================================================================
+  console.log('\n📌 RF30, RF28 & RF29: Google OAuth 2.0, Foto Pós-Cadastro e Bloqueio Operacional');
+
+  const gCfg = await callApi('GET', '/api/auth/google/config');
+  assert(gCfg.status === 200 && gCfg.data.androidOptimized === true,
+    'RF30: Endpoint de configuração Google OAuth 2.0 ativo e otimizado para Android');
+
+  const tsG = Date.now();
+  const gCliEmail = `google.cli.${tsG}@gmail.com`;
+  const gFreeEmail = `google.free.${tsG}@gmail.com`;
+  const gSalaoEmail = `google.salao.${tsG}@gmail.com`;
+
+  const gNovo = await callApi('POST', '/api/auth/google', {
+    google_id: `sub_cli_${tsG}`,
+    email: gCliEmail,
+    nome_completo: 'Beatriz Google Cliente',
+    platform: 'android'
+  });
+  assert(gNovo.status === 200 && gNovo.data.isNewUser === true && gNovo.data.needsProfileCompletion === true && gNovo.data.googleProfile.email === gCliEmail,
+    'RF30: Novo login Google importa nome/e-mail e direciona para seleção de perfil e dados restantes');
+
+  const gSalaoSemCnpj = await callApi('POST', '/api/auth/google/complete', {
+    google_id: `sub_sal_${tsG}`,
+    email: gSalaoEmail,
+    nome_completo: 'Salão Google Teste',
+    tipo_perfil: 'Salao',
+    telefone: '(11) 98888-7777'
+  });
+  assert(gSalaoSemCnpj.status === 400,
+    'RF30: Conclusão de cadastro Google para Salão exige CNPJ obrigatório');
+
+  const gCliDone = await callApi('POST', '/api/auth/google/complete', {
+    google_id: `sub_cli_${tsG}`,
+    email: gCliEmail,
+    nome_completo: 'Beatriz Google Cliente',
+    tipo_perfil: 'Cliente',
+    telefone: '(11) 98888-1111'
+  });
+  assert(gCliDone.status === 201 && gCliDone.data.user.auth_provider === 'google' && Number(gCliDone.data.user.foto_validada) === 0 && gCliDone.data.requiresPhotoValidation === true,
+    'RF30/RF28: Cadastro Google Cliente concluído com foto_validada=0 (encaminhado para tela de foto)');
+  const gCliId = gCliDone.data.user.id_usuario;
+  cleanupIds.usuarios.push(gCliId);
+
+  const gLoginExistente = await callApi('POST', '/api/auth/google', {
+    google_id: `sub_cli_${tsG}`,
+    email: gCliEmail,
+    nome_completo: 'Beatriz Google Cliente',
+    platform: 'android'
+  });
+  assert(gLoginExistente.status === 200 && gLoginExistente.data.isNewUser === false && gLoginExistente.data.user.id_usuario === gCliId,
+    'RF30: Login Google subsequente autentica diretamente a conta existente');
+
+  const gFreeDone = await callApi('POST', '/api/auth/google/complete', {
+    google_id: `sub_free_${tsG}`,
+    email: gFreeEmail,
+    nome_completo: 'Carla Google Freelancer',
+    tipo_perfil: 'Freelancer',
+    telefone: '(11) 98888-2222',
+    cpf: '123.456.789-00'
+  });
+  assert(gFreeDone.status === 201 && Number(gFreeDone.data.user.foto_validada) === 0 && Number(gFreeDone.data.user.is_online) === 0,
+    'RF28/RF29: Nova Freelancer inicia com foto_validada=0 e offline até validar foto');
+  const gFreeId = gFreeDone.data.user.id_usuario;
+  cleanupIds.usuarios.push(gFreeId);
+
+  const gSalaoDone = await callApi('POST', '/api/auth/google/complete', {
+    google_id: `sub_sal_${tsG}`,
+    email: gSalaoEmail,
+    nome_completo: 'Salão Google Teste',
+    tipo_perfil: 'Salao',
+    telefone: '(11) 98888-3333',
+    cnpj: '11.222.333/0001-81'
+  });
+  assert(gSalaoDone.status === 201 && Number(gSalaoDone.data.user.foto_validada) === 0,
+    'RF30/RF28: Novo Salão Parceiro via Google salvo com CNPJ e foto_validada=0');
+  const gSalaoId = gSalaoDone.data.user.id_usuario;
+  cleanupIds.usuarios.push(gSalaoId);
+
+  // RF29: Bloqueios enquanto foto_validada = 0
+  const cliBloqAgend = await callApi('POST', '/api/atendimentos', {
+    id_cliente: gCliId,
+    id_freelancer: 2,
+    servico: 'Escova Express',
+    tipo: 'Domicílio',
+    valor_total: 90
+  });
+  assert(cliBloqAgend.status === 403 && cliBloqAgend.data.code === 'PHOTO_VALIDATION_REQUIRED',
+    'RF29: Cliente sem foto validada bloqueado (HTTP 403) ao tentar agendar/solicitar atendimento');
+
+  const freeBloqOnline = await callApi('PUT', `/api/usuarios/${gFreeId}/status-online`, { is_online: true });
+  assert(freeBloqOnline.status === 403 && freeBloqOnline.data.code === 'PHOTO_VALIDATION_REQUIRED',
+    'RF29: Freelancer sem foto validada bloqueado (HTTP 403) ao tentar ficar online');
+
+  const atPendParaFree = AtendimentoModel.create({
+    id_cliente: 1,
+    id_freelancer: gFreeId,
+    servico: 'Manicure Teste RF29',
+    tipo: 'Domicílio',
+    status: 'Pendente',
+    valor_total: 70
+  });
+  cleanupIds.atendimentos.push(atPendParaFree.id_atendimento);
+
+  const freeBloqAceite = await callApi('PUT', `/api/atendimentos/${atPendParaFree.id_atendimento}/status`, { status: 'Em Andamento' });
+  assert(freeBloqAceite.status === 403 && freeBloqAceite.data.code === 'PHOTO_VALIDATION_REQUIRED',
+    'RF29: Freelancer sem foto validada bloqueado (HTTP 403) ao tentar aceitar chamado');
+
+  const salaoBloqEspaco = await callApi('POST', '/api/espacos', {
+    id_salao: gSalaoId,
+    tipo_espaco: 'Cadeira Bloqueada RF29',
+    preco_hora_sem_produtos: 40
+  });
+  assert(salaoBloqEspaco.status === 403 && salaoBloqEspaco.data.code === 'PHOTO_VALIDATION_REQUIRED',
+    'RF29: Salão Parceiro sem foto validada bloqueado (HTTP 403) ao tentar anunciar espaço');
+
+  // Validar foto das 3 contas e confirmar liberação total (RF29)
+  const valCli = await callApi('POST', `/api/usuarios/${gCliId}/avatar`, {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.95, realPhotoCheck: true }
+  });
+  if (valCli.data && valCli.data.avatar) cleanupIds.files.push(path.join(__dirname, valCli.data.avatar));
+  const cliLibAgend = await callApi('POST', '/api/atendimentos', {
+    id_cliente: gCliId,
+    id_freelancer: 2,
+    servico: 'Escova Express Liberada',
+    tipo: 'Domicílio',
+    valor_total: 90
+  });
+  assert(cliLibAgend.status === 201, 'RF29: Após validar foto, Cliente consegue agendar atendimento normalmente');
+  if (cliLibAgend.data && cliLibAgend.data.atendimento) cleanupIds.atendimentos.push(cliLibAgend.data.atendimento.id_atendimento);
+
+  const valFree = await callApi('POST', `/api/usuarios/${gFreeId}/avatar`, {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.95, realPhotoCheck: true }
+  });
+  if (valFree.data && valFree.data.avatar) cleanupIds.files.push(path.join(__dirname, valFree.data.avatar));
+  const freeLibOnline = await callApi('PUT', `/api/usuarios/${gFreeId}/status-online`, { is_online: true });
+  const freeLibAceite = await callApi('PUT', `/api/atendimentos/${atPendParaFree.id_atendimento}/status`, { status: 'Em Andamento' });
+  assert(freeLibOnline.status === 200 && freeLibAceite.status === 200,
+    'RF29: Após validar foto, Freelancer consegue ficar online e aceitar chamados');
+
+  const valSalao = await callApi('POST', `/api/usuarios/${gSalaoId}/avatar`, {
+    imageData: validPngBase64,
+    mimeType: 'image/png',
+    biometricValidation: { passed: true, faceCount: 1, confidence: 0.95, realPhotoCheck: true }
+  });
+  if (valSalao.data && valSalao.data.avatar) cleanupIds.files.push(path.join(__dirname, valSalao.data.avatar));
+  const salaoLibEspaco = await callApi('POST', '/api/espacos', {
+    id_salao: gSalaoId,
+    tipo_espaco: 'Cadeira Liberada RF29',
+    preco_hora_sem_produtos: 40
+  });
+  assert(salaoLibEspaco.status === 201, 'RF29: Após validar foto, Salão Parceiro consegue anunciar espaços');
+  if (salaoLibEspaco.data && salaoLibEspaco.data.espaco) cleanupIds.espacos.push(salaoLibEspaco.data.espaco.id_espaco);
+
+  // Verificar presença do fluxo RF28 no frontend (Agora não -> Deseja continuar? -> Continuar / Cancelar + câmera)
+  const authViewSrc = fs.readFileSync(path.join(__dirname, 'js/views/authView.js'), 'utf8');
+  assert(authViewSrc.includes('Agora não') && authViewSrc.includes('Deseja continuar?') && authViewSrc.includes('iniciarCameraTempoRealAvatar') && authViewSrc.includes('Continuar') && authViewSrc.includes('Cancelar'),
+    'RF28: Tela pós-cadastro possui envio/câmera em tempo real e aviso completo do botão "Agora não"');
+
+  // ==================================================================
+  // 11. API de Data e Horário em Tempo Real (/api/system/time + GlamGoClock)
+  // ==================================================================
+  console.log('\n📌 API de Data e Horário em Tempo Real');
+  const timeRes = await callApi('GET', '/api/system/time?noExternal=1');
+  assert(
+    timeRes.status === 200 &&
+    timeRes.data.success === true &&
+    timeRes.data.timezone === 'America/Sao_Paulo' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(timeRes.data.dateIso) &&
+    /^\d{2}:\d{2}:\d{2}$/.test(timeRes.data.timeWithSeconds) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(timeRes.data.maxBookingDateIso),
+    'API /api/system/time retorna data ISO, hora com segundos, fuso Brasília e limite de agendamento em tempo real'
+  );
+  assert(fs.existsSync(path.join(__dirname, 'js/clock.js')), 'Serviço GlamGoClock instalado em js/clock.js');
+
   } finally {
     // Limpar todos os registros temporários criados durante o teste para manter o banco limpo
     for (const idTk of cleanupIds.tickets) {

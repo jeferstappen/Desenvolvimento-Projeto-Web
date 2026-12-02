@@ -5,6 +5,12 @@
 
 const STORAGE_KEY = 'aghatacris_state_v6';
 
+const _clockOffsetIso = (delta) => (window.GlamGoClock ? window.GlamGoClock.getOffsetDateIso(delta) : new Date(Date.now() + delta * 86400000).toISOString().slice(0, 10));
+const _DATE_TODAY_ISO = _clockOffsetIso(0);
+const _DATE_TOMORROW_ISO = _clockOffsetIso(1);
+const _DATE_YESTERDAY_ISO = _clockOffsetIso(-1);
+const _DATE_PLUS3_ISO = _clockOffsetIso(3);
+
 const defaultState = {
   currentRole: 'cliente', // 'cliente' | 'freelancer' | 'salao' | 'admin'
   currentUser: {
@@ -221,8 +227,8 @@ const defaultState = {
       taxa_plataforma: 28.00,
       valor_liquido: 252.00,
       status: 'Concluído',
-      data: '2026-10-19 às 09:30',
-      data_agendamento: '2026-10-19',
+      data: `${_DATE_TODAY_ISO} às 09:30`,
+      data_agendamento: _DATE_TODAY_ISO,
       hora_agendamento: '09:30'
     },
     {
@@ -243,8 +249,8 @@ const defaultState = {
       taxa_plataforma: 7.50,
       valor_liquido: 52.50,
       status: 'Em Andamento',
-      data: '2026-10-19 às 14:30',
-      data_agendamento: '2026-10-19',
+      data: `${_DATE_TODAY_ISO} às 14:30`,
+      data_agendamento: _DATE_TODAY_ISO,
       hora_agendamento: '14:30'
     },
     {
@@ -265,8 +271,8 @@ const defaultState = {
       taxa_plataforma: 13.00,
       valor_liquido: 97.00,
       status: 'Pendente',
-      data: '2026-10-19 às 16:30',
-      data_agendamento: '2026-10-19',
+      data: `${_DATE_TODAY_ISO} às 16:30`,
+      data_agendamento: _DATE_TODAY_ISO,
       hora_agendamento: '16:30'
     },
     {
@@ -286,8 +292,8 @@ const defaultState = {
       taxa_plataforma: 15.00,
       valor_liquido: 135.00,
       status: 'Confirmado',
-      data: '2026-10-20 às 11:00',
-      data_agendamento: '2026-10-20',
+      data: `${_DATE_TOMORROW_ISO} às 11:00`,
+      data_agendamento: _DATE_TOMORROW_ISO,
       hora_agendamento: '11:00'
     },
     {
@@ -308,8 +314,8 @@ const defaultState = {
       taxa_plataforma: 19.00,
       valor_liquido: 146.00,
       status: 'Confirmado',
-      data: '2026-10-20 às 15:00',
-      data_agendamento: '2026-10-20',
+      data: `${_DATE_TOMORROW_ISO} às 15:00`,
+      data_agendamento: _DATE_TOMORROW_ISO,
       hora_agendamento: '15:00'
     },
     {
@@ -327,8 +333,8 @@ const defaultState = {
       taxa_plataforma: 8.50,
       valor_liquido: 76.50,
       status: 'Concluído',
-      data: '2026-10-18 às 10:00',
-      data_agendamento: '2026-10-18',
+      data: `${_DATE_YESTERDAY_ISO} às 10:00`,
+      data_agendamento: _DATE_YESTERDAY_ISO,
       hora_agendamento: '10:00'
     },
     {
@@ -347,8 +353,8 @@ const defaultState = {
       taxa_plataforma: 16.00,
       valor_liquido: 124.00,
       status: 'Confirmado',
-      data: '2026-10-22 às 15:30',
-      data_agendamento: '2026-10-22',
+      data: `${_DATE_PLUS3_ISO} às 15:30`,
+      data_agendamento: _DATE_PLUS3_ISO,
       hora_agendamento: '15:30'
     },
     {
@@ -365,8 +371,8 @@ const defaultState = {
       taxa_plataforma: 21.00,
       valor_liquido: 159.00,
       status: 'Concluído',
-      data: '2026-10-19 às 16:15',
-      data_agendamento: '2026-10-19',
+      data: `${_DATE_TODAY_ISO} às 16:15`,
+      data_agendamento: _DATE_TODAY_ISO,
       hora_agendamento: '16:15'
     }
   ],
@@ -610,7 +616,7 @@ class StateManager {
           if (!dataAgendamento && a.data_atendimento) {
             const m = a.data_atendimento.match(/(\d{4}-\d{2}-\d{2})/);
             if (m) dataAgendamento = m[1];
-            if (a.data_atendimento.toLowerCase().includes('hoje')) dataAgendamento = '2026-10-19';
+            if (a.data_atendimento.toLowerCase().includes('hoje')) dataAgendamento = (window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10));
           }
           if (!horaAgendamento && a.data_atendimento) {
             const m = a.data_atendimento.match(/(\d{1,2}:\d{2})/);
@@ -624,7 +630,7 @@ class StateManager {
             cliente_nome: (existingMock && existingMock.cliente_nome) || a.cliente_nome || 'Cliente',
             cliente_avatar: (existingMock && existingMock.cliente_avatar) || a.cliente_avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
             data: a.data_atendimento || a.data,
-            data_agendamento: dataAgendamento || (existingMock && existingMock.data_agendamento) || (a.data && a.data.includes('Hoje') ? '2026-10-19' : null),
+            data_agendamento: dataAgendamento || (existingMock && existingMock.data_agendamento) || (a.data && a.data.includes('Hoje') ? (window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10)) : null),
             hora_agendamento: horaAgendamento || (existingMock && existingMock.hora_agendamento) || a.previsao_chegada || a.previsaoChegada || '14:30'
           };
         });

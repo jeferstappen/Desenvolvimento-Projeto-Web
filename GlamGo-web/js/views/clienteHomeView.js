@@ -107,6 +107,8 @@ window.renderClienteHomeView = function() {
       <div class="map-bottom-sheet">
         <div class="modal-handle" style="margin-bottom: 8px;"></div>
 
+        ${window.renderFotoPendenteBanner ? window.renderFotoPendenteBanner() : ''}
+
         ${(() => {
           const currentClientId = (state.currentUser && state.currentUser.id_usuario) || (state.rolesData && state.rolesData.cliente && state.rolesData.cliente.id_usuario) || 1;
           const pendentesPgto = (state.atendimentos || []).filter(a =>

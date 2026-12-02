@@ -96,6 +96,21 @@ class DatabaseConnection {
     ensureColumn('usuario', 'cpf', 'VARCHAR(14) NULL');
     ensureColumn('usuario', 'cnpj', 'VARCHAR(18) NULL');
 
+    // RF28, RF29 & RF30: Validação de foto de perfil e autenticação Google OAuth 2.0
+    const colsUsuarioAntes = this.db.prepare('PRAGMA table_info(usuario)').all();
+    const tinhaFotoValidada = colsUsuarioAntes.some(c => c.name === 'foto_validada');
+    ensureColumn('usuario', 'foto_validada', 'INTEGER DEFAULT 0');
+    ensureColumn('usuario', 'google_id', 'VARCHAR(120) NULL');
+    ensureColumn('usuario', 'auth_provider', "VARCHAR(30) DEFAULT 'local'");
+    ensureColumn('usuario', 'cadastro_completo', 'INTEGER DEFAULT 1');
+
+    // Retrocompatibilidade: contas seed e pré-existentes na migração inicial permanecem validadas
+    if (!tinhaFotoValidada) {
+      this.db.exec('UPDATE usuario SET foto_validada = 1 WHERE foto_validada IS NULL OR foto_validada = 0;');
+    } else {
+      this.db.exec('UPDATE usuario SET foto_validada = 1 WHERE id_usuario IN (1, 2, 3, 4, 99, 101, 102, 103, 104);');
+    }
+
     // Marcar serviços existentes de salões como cobrança por hora (RF02)
     this.db.exec(`
       UPDATE servico_ofertado

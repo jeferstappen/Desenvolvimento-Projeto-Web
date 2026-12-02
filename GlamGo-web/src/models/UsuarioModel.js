@@ -17,6 +17,10 @@ class UsuarioModel {
     senha,
     tipo_perfil,
     avatar,
+    foto_validada = 0,
+    google_id = null,
+    auth_provider = 'local',
+    cadastro_completo = 1,
     especialidade,
     preco_estimado,
     modalidade,
@@ -34,6 +38,11 @@ class UsuarioModel {
       : (tipo_perfil === 'salao' ? 'Salao' : 'Cliente');
 
     const senha_hash = hashPassword(senha || '12345678');
+    const fotoValidadaNum = finalPerfil === 'Administrador' ? 1 : (foto_validada ? 1 : 0);
+    // RF29: Freelancers e Salões iniciam offline até possuírem foto de perfil validada
+    const isOnlineInicial = (finalPerfil === 'Freelancer' || finalPerfil === 'Salao')
+      ? (fotoValidadaNum === 1 ? 1 : 0)
+      : 1;
     const avatarDefault = avatar || (
       finalPerfil === 'Salao'
         ? 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=150&auto=format&fit=crop&q=80'
@@ -43,9 +52,10 @@ class UsuarioModel {
     const sql = `
       INSERT INTO usuario (
         nome_completo, email, senha_hash, tipo_perfil, avatar,
+        foto_validada, google_id, auth_provider, cadastro_completo,
         especialidade, preco_estimado, modalidade, latitude, longitude,
         cpf, cnpj, telefone, is_online, saldo, ganhos_hoje, receita_passiva_mes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0.0, 0.0, 0.0)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0, 0.0, 0.0)
     `;
 
     const result = db.run(sql, [
@@ -54,6 +64,10 @@ class UsuarioModel {
       senha_hash,
       finalPerfil,
       avatarDefault,
+      fotoValidadaNum,
+      google_id || null,
+      auth_provider || 'local',
+      cadastro_completo ? 1 : 0,
       especialidade || null,
       parseFloat(preco_estimado) || 0.0,
       modalidade || 'Ambos',
@@ -61,7 +75,8 @@ class UsuarioModel {
       parseFloat(longitude),
       cpf || null,
       cnpj || null,
-      telefone || null
+      telefone || null,
+      isOnlineInicial
     ]);
 
     return this.findById(result.lastInsertRowid);
@@ -82,8 +97,21 @@ class UsuarioModel {
     return db.queryOne('SELECT * FROM usuario WHERE LOWER(email) = ?', [email.toLowerCase().trim()]);
   }
 
+  static findByGoogleId(googleId) {
+    if (!googleId) return null;
+    return db.queryOne('SELECT * FROM usuario WHERE google_id = ?', [String(googleId).trim()]);
+  }
+
+  static linkGoogleAccount(id, googleId) {
+    db.run(
+      "UPDATE usuario SET google_id = ?, auth_provider = 'google' WHERE id_usuario = ?",
+      [String(googleId).trim(), id]
+    );
+    return this.findById(id);
+  }
+
   static findAll({ tipo_perfil, busca, is_online } = {}) {
-    let sql = 'SELECT id_usuario, nome_completo, email, telefone, cpf, cnpj, tipo_perfil, avatar, especialidade, avaliacao, preco_estimado, modalidade, latitude, longitude, is_online, saldo, ganhos_hoje, receita_passiva_mes, created_at FROM usuario WHERE 1=1';
+    let sql = 'SELECT id_usuario, nome_completo, email, telefone, cpf, cnpj, tipo_perfil, avatar, foto_validada, google_id, auth_provider, cadastro_completo, especialidade, avaliacao, preco_estimado, modalidade, latitude, longitude, is_online, saldo, ganhos_hoje, receita_passiva_mes, created_at FROM usuario WHERE 1=1';
     const params = [];
 
     if (tipo_perfil) {
@@ -144,10 +172,11 @@ class UsuarioModel {
   }
 
   /**
-   * Atualizar avatar / foto de perfil validada (RF24, RNF09)
+   * Atualizar avatar / foto de perfil validada (RF24, RF28, RF29, RNF09)
+   * Libera a conta (foto_validada = 1) e permite operação na plataforma.
    */
   static updateAvatar(id, avatarUrl) {
-    db.run('UPDATE usuario SET avatar = ? WHERE id_usuario = ?', [avatarUrl, id]);
+    db.run('UPDATE usuario SET avatar = ?, foto_validada = 1 WHERE id_usuario = ?', [avatarUrl, id]);
     return this.findById(id);
   }
 
@@ -184,11 +213,11 @@ class UsuarioModel {
     busca = ''
   } = {}) {
     const pros = db.query(`
-      SELECT id_usuario, nome_completo, email, tipo_perfil, avatar,
+      SELECT id_usuario, nome_completo, email, tipo_perfil, avatar, foto_validada,
              especialidade, avaliacao, preco_estimado, modalidade,
              latitude, longitude, is_online, created_at
       FROM usuario
-      WHERE tipo_perfil = 'Freelancer' AND is_online = 1
+      WHERE tipo_perfil = 'Freelancer' AND is_online = 1 AND foto_validada = 1
     `);
 
     const clientLat = parseFloat(latitude);

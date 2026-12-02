@@ -5,9 +5,12 @@
  * e gestão dos espaços físicos cadastrados.
  */
 
-// Estado global do calendário da agenda do salão
+// Estado global do calendário da agenda do salão (sincronizado com GlamGoClock em tempo real)
+function getSalaoAgendaTodayIso() {
+  return window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10);
+}
 if (!window.selectedSalaoAgendaDateIso) {
-  window.selectedSalaoAgendaDateIso = '2026-10-19'; // Dia de hoje simulado
+  window.selectedSalaoAgendaDateIso = getSalaoAgendaTodayIso();
 }
 if (!window.salaoAgendaAnchorDateIso) {
   window.salaoAgendaAnchorDateIso = window.selectedSalaoAgendaDateIso;
@@ -19,8 +22,11 @@ window.renderSalaoEspacosView = function() {
   const salaoId = salaoData.id_usuario || 3;
   const meusEspacos = state.espacos.filter(e => e.id_salao === salaoId || e.id_salao === 3);
 
+  const todayIso = getSalaoAgendaTodayIso();
+  const todayDayMonthBR = window.GlamGoClock ? window.GlamGoClock.getTodayDayMonthBR() : todayIso.slice(8, 10) + '/' + todayIso.slice(5, 7);
+
   // Garantir datas válidas
-  const selectedDateIso = window.selectedSalaoAgendaDateIso || '2026-10-19';
+  const selectedDateIso = window.selectedSalaoAgendaDateIso || todayIso;
   const anchorDateIso = window.salaoAgendaAnchorDateIso || selectedDateIso;
 
   // 1. Mapear agendamentos que utilizam os espaços do salão
@@ -42,7 +48,7 @@ window.renderSalaoEspacosView = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
 
     if (iso) {
@@ -77,7 +83,7 @@ window.renderSalaoEspacosView = function() {
       num: cur.getDate(),
       month: cur.getMonth(),
       year: cy,
-      isToday: iso === '2026-10-19',
+      isToday: iso === todayIso,
       isSelected: iso === selectedDateIso,
       hasEvents: diasComReservas.has(iso),
       eventCount: contagemPorDia[iso] || 0
@@ -97,7 +103,7 @@ window.renderSalaoEspacosView = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
 
     return iso === selectedDateIso;
@@ -127,6 +133,7 @@ window.renderSalaoEspacosView = function() {
 
   return `
     <div class="view-content-padded animate-fade-in">
+      ${window.renderFotoPendenteBanner ? window.renderFotoPendenteBanner() : ''}
       <!-- Cabeçalho do Mês e Controles do Calendário -->
       <div class="calendar-month-header">
         <div>
@@ -246,7 +253,7 @@ window.renderSalaoEspacosView = function() {
                   </div>
                   <div style="font-size: 0.75rem; color: var(--text-secondary);">
                     👤 <strong>Cliente atendido:</strong> ${at.cliente_nome || 'Isabela Santos'}
-                    <span class="badge badge-emerald" style="font-size: 0.65rem; padding: 1px 6px; margin-left: 4px;" title="Nota média da Cliente (RF17)">
+                    <span class="badge badge-emerald" style="font-size: 0.65rem; padding: 1px 6px; margin-left: 4px;" title="Nota média da Cliente">
                       ⭐ ${parseFloat(at.cliente_avaliacao || 5.0).toFixed(1)}
                     </span>
                   </div>
@@ -293,9 +300,9 @@ window.renderSalaoEspacosView = function() {
             <p class="text-xs text-muted" style="margin-bottom: 12px; max-width: 280px; margin-left: auto; margin-right: auto; line-height: 1.4;">
               Todas as cadeiras e macas cadastradas estão disponíveis para reserva por profissionais autônomas.
             </p>
-            ${selectedDateIso !== '2026-10-19' ? `
+            ${selectedDateIso !== todayIso ? `
               <button class="btn btn-sm btn-outline-teal" onclick="window.goToSalaoAgendaToday()">
-                Voltar para Hoje (19/10)
+                Voltar para Hoje (${todayDayMonthBR})
               </button>
             ` : ''}
           </div>
@@ -341,7 +348,7 @@ window.renderSalaoEspacosView = function() {
               </div>
             </div>
             <p class="text-xs text-muted" style="margin: 0 0 10px 0; line-height: 1.35;">
-              RF12 • <strong>Coworking Seco</strong> (só estrutura) ou <strong>Tudo Incluso</strong> (shampoo, condicionador, toalhas, capas e descartáveis).
+              <strong>Coworking Seco</strong> (só estrutura) ou <strong>Tudo Incluso</strong> (shampoo, condicionador, toalhas, capas e descartáveis).
             </p>
 
             <button type="submit" class="btn btn-emerald">
@@ -407,7 +414,7 @@ window.selectSalaoAgendaDate = function(iso) {
 };
 
 window.navigateSalaoAgendaWeek = function(direction) {
-  const base = window.salaoAgendaAnchorDateIso || window.selectedSalaoAgendaDateIso || '2026-10-19';
+  const base = window.salaoAgendaAnchorDateIso || window.selectedSalaoAgendaDateIso || getSalaoAgendaTodayIso();
   const [y, m, d] = base.split('-').map(Number);
   const current = new Date(y, m - 1, d);
 
@@ -427,8 +434,9 @@ window.navigateSalaoAgendaWeek = function(direction) {
 };
 
 window.goToSalaoAgendaToday = function() {
-  window.selectedSalaoAgendaDateIso = '2026-10-19';
-  window.salaoAgendaAnchorDateIso = '2026-10-19';
+  const hoje = getSalaoAgendaTodayIso();
+  window.selectedSalaoAgendaDateIso = hoje;
+  window.salaoAgendaAnchorDateIso = hoje;
   if (window.router) {
     window.router.renderCurrentRoute();
   }
@@ -439,12 +447,12 @@ window.goToSalaoAgendaToday = function() {
 // =============================================================================
 
 window.salaoModalMonthState = {
-  year: 2026,
-  month: 9 // Outubro (0-indexed)
+  year: window.GlamGoClock ? window.GlamGoClock.getYear() : new Date().getFullYear(),
+  month: window.GlamGoClock ? window.GlamGoClock.getMonthIndex() : new Date().getMonth()
 };
 
 window.openSalaoMonthCalendarModal = function() {
-  const [selYear, selMonth] = (window.selectedSalaoAgendaDateIso || '2026-10-19').split('-').map(Number);
+  const [selYear, selMonth] = (window.selectedSalaoAgendaDateIso || getSalaoAgendaTodayIso()).split('-').map(Number);
   window.salaoModalMonthState.year = selYear;
   window.salaoModalMonthState.month = selMonth - 1;
   window.renderSalaoMonthCalendarModalContent();
@@ -469,6 +477,8 @@ window.navSalaoMonthModal = function(direction) {
 
 window.renderSalaoMonthCalendarModalContent = function() {
   const { year, month } = window.salaoModalMonthState;
+  const todayIso = getSalaoAgendaTodayIso();
+  const todayBR = window.GlamGoClock ? window.GlamGoClock.getTodayBR() : todayIso.split('-').reverse().join('/');
   const mesesNomes = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
@@ -489,7 +499,7 @@ window.renderSalaoMonthCalendarModalContent = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
     if (iso) diasComReservas.add(iso);
   });
@@ -507,7 +517,7 @@ window.renderSalaoMonthCalendarModalContent = function() {
     const dd = String(d).padStart(2, '0');
     const iso = `${year}-${mm}-${dd}`;
 
-    const isToday = iso === '2026-10-19';
+    const isToday = iso === todayIso;
     const isSelected = iso === window.selectedSalaoAgendaDateIso;
     const hasEvents = diasComReservas.has(iso);
 
@@ -557,7 +567,7 @@ window.renderSalaoMonthCalendarModalContent = function() {
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--brand-black); display: inline-block;"></span>
-          <span class="text-secondary">Borda preta: <strong>Data atual (19/10/2026)</strong></span>
+          <span class="text-secondary">Borda preta: <strong>Data atual (${todayBR})</strong></span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="width: 12px; height: 12px; border-radius: 50%; background: var(--brand-black); color: white; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: bold;">✓</span>
@@ -566,7 +576,7 @@ window.renderSalaoMonthCalendarModalContent = function() {
       </div>
 
       <div style="margin-top: 16px; display: flex; gap: 8px;">
-        <button class="btn btn-outline-teal flex-1" onclick="window.selectDateFromSalaoMonthModal('2026-10-19')">
+        <button class="btn btn-outline-teal flex-1" onclick="window.selectDateFromSalaoMonthModal('${todayIso}')">
           Ir para Hoje
         </button>
         <button class="btn btn-secondary flex-1" onclick="UI.closeModal()">
@@ -591,6 +601,11 @@ window.selectDateFromSalaoMonthModal = function(iso) {
 };
 
 window.handleNovoEspacoRapido = function() {
+  // RF29: Bloquear anúncio de espaços sem foto validada
+  if (window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Anunciar novo espaço na plataforma')) {
+    return;
+  }
+
   const tipo = document.getElementById('quick-space-type').value;
   const precoBase = document.getElementById('quick-space-price').value;
   const precoComProdutosEl = document.getElementById('quick-space-price-products');

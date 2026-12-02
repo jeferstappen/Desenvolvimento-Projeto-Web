@@ -48,6 +48,32 @@ window.API = {
     });
   },
 
+  // RF30: Google OAuth 2.0 (otimizado para Android e Web)
+  async getGoogleAuthConfig() {
+    return this.request('/auth/google/config');
+  },
+
+  async googleAuth(payload) {
+    return this.request('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async googleCompleteRegister(payload) {
+    return this.request('/auth/google/complete', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async updateOnlineStatus(userId, isOnline) {
+    return this.request(`/usuarios/${userId}/status-online`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_online: Boolean(isOnline) })
+    });
+  },
+
   async verifyPassword(email, senha, id_usuario) {
     return this.request('/auth/verificar-senha', {
       method: 'POST',
@@ -316,5 +342,9 @@ window.API = {
 
   async healthCheck() {
     return this.request('/health');
+  },
+
+  async getSystemTime(timezone = 'America/Sao_Paulo') {
+    return this.request(`/system/time?timezone=${encodeURIComponent(timezone)}`);
   }
 };

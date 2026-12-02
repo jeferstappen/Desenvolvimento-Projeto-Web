@@ -5,9 +5,11 @@
 class Router {
   constructor() {
     this.routes = {
-      // Auth
+      // Auth & Onboarding (RF28, RF30)
       '/login': () => window.renderLoginView(),
       '/register': () => window.renderRegisterView(),
+      '/register/google': () => window.renderGoogleCompleteRegisterView(),
+      '/cadastro/foto': () => window.renderCadastroFotoView(),
 
       // Cliente
       '/cliente/home': () => window.renderClienteHomeView(),
@@ -50,6 +52,11 @@ class Router {
     const path = this.getCurrentPath();
     const contentEl = document.getElementById('app-main-content');
     if (!contentEl) return;
+
+    // Parar stream de câmera se sair da tela de foto pós-cadastro
+    if (path !== '/cadastro/foto' && window.stopAvatarCameraStream) {
+      window.stopAvatarCameraStream();
+    }
 
     // Detect role from path if relevant
     if (path.startsWith('/cliente')) {

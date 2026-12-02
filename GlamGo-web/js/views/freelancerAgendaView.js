@@ -5,9 +5,12 @@
  * sincronização com banco relacional e navegação semanal/mensal completa.
  */
 
-// Estado global do calendário da agenda
+// Estado global do calendário da agenda (sincronizado com GlamGoClock em tempo real)
+function getAgendaTodayIso() {
+  return window.GlamGoClock ? window.GlamGoClock.getTodayIso() : new Date().toISOString().slice(0, 10);
+}
 if (!window.selectedAgendaDateIso) {
-  window.selectedAgendaDateIso = '2026-10-19'; // Dia de hoje simulado
+  window.selectedAgendaDateIso = getAgendaTodayIso();
 }
 if (!window.agendaAnchorDateIso) {
   window.agendaAnchorDateIso = window.selectedAgendaDateIso;
@@ -18,8 +21,11 @@ window.renderFreelancerAgendaView = function() {
   const freeData = state.rolesData.freelancer;
   const currentProId = (state.currentUser && state.currentUser.id_usuario) || (freeData && freeData.id_usuario) || 2;
 
+  const todayIso = getAgendaTodayIso();
+  const todayDayMonthBR = window.GlamGoClock ? window.GlamGoClock.getTodayDayMonthBR() : todayIso.slice(8, 10) + '/' + todayIso.slice(5, 7);
+
   // Garantir que datas válidas estejam selecionadas
-  const selectedDateIso = window.selectedAgendaDateIso || '2026-10-19';
+  const selectedDateIso = window.selectedAgendaDateIso || todayIso;
   const anchorDateIso = window.agendaAnchorDateIso || selectedDateIso;
 
   // 1. Mapear todos os dias que possuem agendamentos reais para este profissional
@@ -41,7 +47,7 @@ window.renderFreelancerAgendaView = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
 
     if (iso) {
@@ -77,7 +83,7 @@ window.renderFreelancerAgendaView = function() {
       num: cur.getDate(),
       month: cur.getMonth(),
       year: cy,
-      isToday: iso === '2026-10-19',
+      isToday: iso === todayIso,
       isSelected: iso === selectedDateIso,
       hasEvents: diasComAgendamentos.has(iso),
       eventCount: contagemPorDia[iso] || 0
@@ -96,7 +102,7 @@ window.renderFreelancerAgendaView = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
 
     return iso === selectedDateIso;
@@ -275,7 +281,7 @@ window.renderFreelancerAgendaView = function() {
             </p>
             <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
               <button class="btn btn-sm btn-outline-teal" onclick="window.goToAgendaToday()">
-                Ir para Hoje (19/10)
+                Ir para Hoje (${todayDayMonthBR})
               </button>
               <button class="btn btn-sm btn-secondary" onclick="window.UI.openGerenciarServicosModal()">
                 + Gerenciar Serviços
@@ -301,7 +307,7 @@ window.selectAgendaDate = function(iso) {
 };
 
 window.navigateAgendaWeek = function(offset) {
-  const base = window.agendaAnchorDateIso || window.selectedAgendaDateIso || '2026-10-19';
+  const base = window.agendaAnchorDateIso || window.selectedAgendaDateIso || getAgendaTodayIso();
   const [y, m, d] = base.split('-').map(Number);
   const cur = new Date(y, m - 1, d);
   cur.setDate(cur.getDate() + (offset * 7));
@@ -319,8 +325,9 @@ window.navigateAgendaWeek = function(offset) {
 };
 
 window.goToAgendaToday = function() {
-  window.selectedAgendaDateIso = '2026-10-19';
-  window.agendaAnchorDateIso = '2026-10-19';
+  const hoje = getAgendaTodayIso();
+  window.selectedAgendaDateIso = hoje;
+  window.agendaAnchorDateIso = hoje;
   if (window.router) {
     window.router.renderCurrentRoute();
   }
@@ -335,11 +342,11 @@ window.confirmarCancelamentoAgenda = function(idAtendimento) {
 // =========================================================================
 // Modal Interativo de Calendário Mensal Completo
 // =========================================================================
-window._agendaMonthModalYear = 2026;
-window._agendaMonthModalMonth = 9; // Outubro (0-indexed)
+window._agendaMonthModalYear = window.GlamGoClock ? window.GlamGoClock.getYear() : new Date().getFullYear();
+window._agendaMonthModalMonth = window.GlamGoClock ? window.GlamGoClock.getMonthIndex() : new Date().getMonth();
 
 window.openMonthCalendarModal = function() {
-  const [selYear, selMonth] = (window.selectedAgendaDateIso || '2026-10-19').split('-').map(Number);
+  const [selYear, selMonth] = (window.selectedAgendaDateIso || getAgendaTodayIso()).split('-').map(Number);
   window._agendaMonthModalYear = selYear;
   window._agendaMonthModalMonth = selMonth - 1;
 
@@ -361,6 +368,8 @@ window.navAgendaMonthModal = function(offset) {
 window.renderMonthCalendarModalContent = function() {
   const year = window._agendaMonthModalYear;
   const month = window._agendaMonthModalMonth;
+  const todayIso = getAgendaTodayIso();
+  const todayBR = window.GlamGoClock ? window.GlamGoClock.getTodayBR() : todayIso.split('-').reverse().join('/');
   const mesesNomes = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
@@ -382,7 +391,7 @@ window.renderMonthCalendarModalContent = function() {
     if (!iso && a.data) {
       const m = a.data.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) iso = m[1];
-      else if (a.data.toLowerCase().includes('hoje')) iso = '2026-10-19';
+      else if (a.data.toLowerCase().includes('hoje')) iso = todayIso;
     }
     if (iso) diasComAgendamentos.add(iso);
   });
@@ -402,7 +411,7 @@ window.renderMonthCalendarModalContent = function() {
     const dd = String(d).padStart(2, '0');
     const iso = `${year}-${mm}-${dd}`;
 
-    const isToday = iso === '2026-10-19';
+    const isToday = iso === todayIso;
     const isSelected = iso === window.selectedAgendaDateIso;
     const hasEvents = diasComAgendamentos.has(iso);
 
@@ -452,7 +461,7 @@ window.renderMonthCalendarModalContent = function() {
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--brand-black); display: inline-block;"></span>
-          <span class="text-secondary">Borda preta: <strong>Data atual (19/10/2026)</strong></span>
+          <span class="text-secondary">Borda preta: <strong>Data atual (${todayBR})</strong></span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="width: 12px; height: 12px; border-radius: 50%; background: var(--brand-black); color: white; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: bold;">✓</span>
@@ -461,7 +470,7 @@ window.renderMonthCalendarModalContent = function() {
       </div>
 
       <div style="margin-top: 16px; display: flex; gap: 8px;">
-        <button class="btn btn-outline-teal flex-1" onclick="window.selectDateFromMonthModal('2026-10-19')">
+        <button class="btn btn-outline-teal flex-1" onclick="window.selectDateFromMonthModal('${todayIso}')">
           Ir para Hoje
         </button>
         <button class="btn btn-secondary flex-1" onclick="UI.closeModal()">

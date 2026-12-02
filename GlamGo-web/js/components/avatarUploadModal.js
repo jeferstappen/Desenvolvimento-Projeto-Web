@@ -26,7 +26,82 @@ window._avatarUploadState = {
   dataUrl: null,
   mimeType: null,
   fileSize: 0,
-  validation: null
+  validation: null,
+  mode: 'modal', // 'modal' | 'onboarding'
+  cameraStream: null
+};
+
+window.stopAvatarCameraStream = function() {
+  if (window._avatarUploadState && window._avatarUploadState.cameraStream) {
+    try {
+      window._avatarUploadState.cameraStream.getTracks().forEach(t => t.stop());
+    } catch (e) {}
+    window._avatarUploadState.cameraStream = null;
+  }
+  const camWrap = document.getElementById('avatar-camera-wrap');
+  if (camWrap) camWrap.style.display = 'none';
+};
+
+window.iniciarCameraTempoRealAvatar = async function() {
+  const camWrap = document.getElementById('avatar-camera-wrap');
+  const videoEl = document.getElementById('avatar-camera-video');
+  const fallbackInput = document.getElementById('input-avatar-camera-fallback');
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (fallbackInput) {
+      fallbackInput.click();
+      return;
+    }
+    UI.showToast('Câmera ao vivo indisponível neste navegador. Selecione uma foto da galeria.', 'info');
+    return;
+  }
+
+  try {
+    window.stopAvatarCameraStream();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
+      audio: false
+    });
+    window._avatarUploadState.cameraStream = stream;
+    if (videoEl) {
+      videoEl.srcObject = stream;
+      await videoEl.play();
+    }
+    if (camWrap) camWrap.style.display = 'block';
+  } catch (err) {
+    console.warn('Erro ao abrir câmera getUserMedia:', err);
+    if (fallbackInput) {
+      UI.showToast('Abrindo câmera nativa do dispositivo...', 'info');
+      fallbackInput.click();
+    } else {
+      UI.showToast('Não foi possível acessar a câmera. Verifique as permissões ou escolha uma foto do dispositivo.', 'error');
+    }
+  }
+};
+
+window.capturarFotoDaCameraAvatar = function() {
+  const videoEl = document.getElementById('avatar-camera-video');
+  if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+    UI.showToast('Aguarde a imagem da câmera carregar para capturar.', 'error');
+    return;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = videoEl.videoWidth;
+  canvas.height = videoEl.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+
+  window.stopAvatarCameraStream();
+
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      UI.showToast('Falha ao capturar imagem da câmera.', 'error');
+      return;
+    }
+    const fakeFile = new File([blob], `camera_selfie_${Date.now()}.jpg`, { type: 'image/jpeg' });
+    window.handleAvatarFileObject(fakeFile);
+  }, 'image/jpeg', 0.92);
 };
 
 const CLIP_LABELS = {
@@ -593,11 +668,14 @@ window.UI.openUploadAvatarModal = function() {
   const user = state.currentUser || (state.rolesData && state.rolesData[state.currentRole]) || {};
   const currentAvatar = user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
 
+  window.stopAvatarCameraStream();
   window._avatarUploadState = {
     dataUrl: null,
     mimeType: null,
     fileSize: 0,
-    validation: null
+    validation: null,
+    mode: 'modal',
+    cameraStream: null
   };
 
   // Pré-carrega o modelo CLIP em segundo plano enquanto o usuário escolhe o arquivo
@@ -607,11 +685,11 @@ window.UI.openUploadAvatarModal = function() {
     <div style="max-height: 86vh; overflow-y: auto; padding-right: 2px;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
         <div>
-          <span class="badge badge-teal" style="font-size: 0.68rem;">RF24 & RNF09 • Validação Facial Biométrica</span>
+          <span class="badge badge-teal" style="font-size: 0.68rem;">Validação Facial Biométrica</span>
           <h3 class="modal-title" style="margin: 4px 0 0 0;">Alterar Foto de Perfil</h3>
-          <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Pré-validação facial humana por IA (CLIP + MediaPipe) direto no navegador.</p>
+          <p class="text-xs text-muted" style="margin: 2px 0 0 0;">Envie uma foto ou capture pela câmera em tempo real com validação biométrica.</p>
         </div>
-        <button class="btn-ghost" onclick="UI.closeModal()">✕</button>
+        <button class="btn-ghost" onclick="window.stopAvatarCameraStream(); UI.closeModal();">✕</button>
       </div>
 
       <!-- Preview Visual -->
@@ -620,22 +698,40 @@ window.UI.openUploadAvatarModal = function() {
           <img id="avatar-preview-img" src="${currentAvatar}" alt="Preview" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
         </div>
         <div id="avatar-status-pill" style="margin-top: 10px;">
-          <span class="badge badge-teal" style="font-size: 0.72rem;">📷 Selecione uma fotografia real do seu rosto</span>
+          <span class="badge badge-teal" style="font-size: 0.72rem;">📷 Selecione ou tire uma fotografia real do seu rosto</span>
         </div>
       </div>
 
-      <!-- Seletor de Arquivo (JPEG, PNG, WEBP até 5 MB) -->
-      <label for="input-avatar-file" style="display: block; border: 2px dashed var(--primary-teal); background: rgba(13,148,136,0.05); border-radius: var(--radius-md); padding: 14px; text-align: center; cursor: pointer; margin-bottom: 14px;">
-        <div style="font-size: 1.4rem; margin-bottom: 4px;">📤</div>
-        <div class="font-bold text-sm text-primary">Escolher Imagem do Dispositivo</div>
-        <div class="text-xs text-muted" style="margin-top: 2px;">Formatos aceitos: <strong>JPEG, PNG ou WEBP</strong> • Máx. <strong>5 MB</strong></div>
-        <input type="file" id="input-avatar-file" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="window.handleAvatarFileSelected(this)" />
-      </label>
+      <!-- Câmera em Tempo Real (Oculta até ser acionada) -->
+      <div id="avatar-camera-wrap" style="display: none; margin-bottom: 14px; background: #0F172A; border-radius: var(--radius-md); padding: 10px; text-align: center;">
+        <video id="avatar-camera-video" autoplay playsinline muted style="width: 100%; max-height: 220px; border-radius: var(--radius-sm); object-fit: cover; transform: scaleX(-1); background: #000;"></video>
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <button type="button" class="btn btn-emerald btn-sm" style="flex: 2;" onclick="window.capturarFotoDaCameraAvatar()">📸 Capturar Foto Agora</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="flex: 1;" onclick="window.stopAvatarCameraStream()">Fechar</button>
+        </div>
+      </div>
+
+      <!-- Opções: Galeria ou Câmera em Tempo Real -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;">
+        <label for="input-avatar-file" style="display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed var(--primary-teal); background: rgba(13,148,136,0.05); border-radius: var(--radius-md); padding: 12px 8px; text-align: center; cursor: pointer;">
+          <div style="font-size: 1.35rem; margin-bottom: 3px;">📤</div>
+          <div class="font-bold text-xs text-primary">Enviar da Galeria</div>
+          <div class="text-xs text-muted" style="font-size: 0.66rem; margin-top: 2px;">JPG, PNG, WEBP • 5 MB</div>
+          <input type="file" id="input-avatar-file" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="window.handleAvatarFileSelected(this)" />
+        </label>
+
+        <button type="button" onclick="window.iniciarCameraTempoRealAvatar()" style="display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed #10B981; background: rgba(16,185,129,0.06); border-radius: var(--radius-md); padding: 12px 8px; text-align: center; cursor: pointer;">
+          <div style="font-size: 1.35rem; margin-bottom: 3px;">📷</div>
+          <div class="font-bold text-xs text-primary">Câmera em Tempo Real</div>
+          <div class="text-xs text-muted" style="font-size: 0.66rem; margin-top: 2px;">Tirar selfie agora</div>
+        </button>
+        <input type="file" id="input-avatar-camera-fallback" accept="image/*" capture="user" style="display: none;" onchange="window.handleAvatarFileSelected(this)" />
+      </div>
 
       <!-- Checklist Biométrico em Tempo Real -->
       <div id="avatar-validation-checklist" class="surface-card" style="padding: 12px; margin-bottom: 14px; font-size: 0.78rem;">
         <div class="font-bold text-xs text-muted" style="text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.4px;">
-          Verificações de Segurança (RF24 / RNF09)
+          Verificações de Segurança
         </div>
         <div id="chk-format" style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: var(--text-secondary);">
           <span>⚪</span> <span>Formato permitido (JPEG, PNG ou WEBP) e tamanho ≤ 5 MB</span>
@@ -656,7 +752,7 @@ window.UI.openUploadAvatarModal = function() {
       <button type="button" id="btn-save-avatar" class="btn btn-emerald" style="width: 100%; opacity: 0.5; cursor: not-allowed; margin-bottom: 8px;" disabled onclick="window.confirmarUploadAvatar()">
         ✓ Salvar Foto de Perfil Validada
       </button>
-      <button type="button" class="btn btn-ghost" style="width: 100%;" onclick="UI.closeModal()">Cancelar</button>
+      <button type="button" class="btn btn-ghost" style="width: 100%;" onclick="window.stopAvatarCameraStream(); UI.closeModal();">Cancelar</button>
     </div>
   `);
 };
@@ -694,6 +790,11 @@ function showAvatarError(msg) {
 window.handleAvatarFileSelected = async function(input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  return window.handleAvatarFileObject(file);
+};
+
+window.handleAvatarFileObject = async function(file) {
+  if (!file) return;
 
   const mySeq = ++window._avatarAnalysisSeq;
   const isStale = () => mySeq !== window._avatarAnalysisSeq;
@@ -705,20 +806,21 @@ window.handleAvatarFileSelected = async function(input) {
   if (errEl) errEl.style.display = 'none';
   if (btn) { btn.disabled = true; btn.style.opacity = '0.5'; btn.style.cursor = 'not-allowed'; }
 
-  window._avatarUploadState = { dataUrl: null, mimeType: file.type, fileSize: file.size, validation: null };
+  const prevMode = (window._avatarUploadState && window._avatarUploadState.mode) || 'modal';
+  window._avatarUploadState = { dataUrl: null, mimeType: file.type, fileSize: file.size, validation: null, mode: prevMode, cameraStream: null };
 
   // 1. RNF09: Validar formato (JPEG, PNG, WEBP) e tamanho máximo de 5 MB no cliente
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const maxBytes = 5 * 1024 * 1024;
   if (!allowedTypes.includes(file.type)) {
     setCheckStatus('chk-format', 'fail', `Formato inválido (${file.type || 'desconhecido'}). Use apenas JPEG, PNG ou WEBP.`);
-    showAvatarError('Apenas imagens JPEG, PNG e WEBP são aceitas (RNF09).');
+    showAvatarError('Apenas imagens JPEG, PNG e WEBP são aceitas.');
     return;
   }
   if (file.size > maxBytes) {
     const mb = (file.size / (1024 * 1024)).toFixed(2);
     setCheckStatus('chk-format', 'fail', `Arquivo muito grande (${mb} MB). Limite máximo: 5 MB.`);
-    showAvatarError(`A imagem selecionada tem ${mb} MB e ultrapassa o limite máximo de 5 MB (RNF09).`);
+    showAvatarError(`A imagem selecionada tem ${mb} MB e ultrapassa o limite máximo de 5 MB.`);
     return;
   }
   setCheckStatus('chk-format', 'ok', `Formato ${file.type.replace('image/', '').toUpperCase()} (${(file.size / 1024).toFixed(0)} KB) aprovado`);
@@ -920,7 +1022,7 @@ window.handleAvatarFileSelected = async function(input) {
 
     if (!realismo.isRealPhoto) {
       setCheckStatus('chk-real', 'fail', realismo.reason);
-      showAvatarError(`${realismo.reason} Apenas fotografias reais de pessoas são permitidas — anime, webtoon, desenhos, ilustrações, avatares 3D e animais são bloqueados (RF24).`);
+      showAvatarError(`${realismo.reason} Apenas fotografias reais de pessoas são permitidas — anime, webtoon, desenhos, ilustrações, avatares 3D e animais são bloqueados.`);
       return;
     }
 
@@ -930,6 +1032,7 @@ window.handleAvatarFileSelected = async function(input) {
     setCheckStatus('chk-real', 'ok', `Fotografia humana real confirmada${clipBadge}`);
 
     window._avatarUploadState = {
+      ...window._avatarUploadState,
       dataUrl,
       mimeType: file.type,
       fileSize: file.size,
@@ -989,16 +1092,28 @@ window.confirmarUploadAvatar = async function() {
       }
     }
 
-    if (window.appState.state.currentUser) window.appState.state.currentUser.avatar = novoAvatarUrl;
+    if (window.appState.state.currentUser) {
+      window.appState.state.currentUser.avatar = novoAvatarUrl;
+      window.appState.state.currentUser.foto_validada = 1;
+    }
     if (window.appState.state.rolesData && window.appState.state.rolesData[role]) {
       window.appState.state.rolesData[role].avatar = novoAvatarUrl;
+      window.appState.state.rolesData[role].foto_validada = 1;
     }
     window.appState.saveState();
+    window.stopAvatarCameraStream();
 
-    UI.closeModal();
-    UI.showToast('Foto de perfil real validada e salva com sucesso!', 'success');
-    if (window.renderHeader) window.renderHeader();
-    if (window.router) window.router.renderCurrentRoute();
+    const wasOnboarding = S.mode === 'onboarding' || window.location.hash === '#/cadastro/foto';
+    if (!wasOnboarding) {
+      UI.closeModal();
+    }
+    UI.showToast('Foto de perfil validada com sucesso! Todos os recursos da conta estão liberados.', 'success');
+    if (wasOnboarding) {
+      window.location.hash = `#/${role}/home`;
+    } else {
+      if (window.renderHeader) window.renderHeader();
+      if (window.router) window.router.renderCurrentRoute();
+    }
   } catch (err) {
     if (btn) {
       btn.disabled = false;
@@ -1011,3 +1126,79 @@ window.confirmarUploadAvatar = async function() {
     showAvatarError(friendlyMsg);
   }
 };
+
+// =============================================================================
+// RF29: Helpers Globais de Verificação de Foto Validada e Bloqueio Operacional
+// =============================================================================
+window.isFotoPerfilValidada = function() {
+  if (!window.appState) return true;
+  const state = window.appState.getState();
+  const role = state.currentRole || 'cliente';
+  if (role === 'admin') return true;
+  const user = state.currentUser || (state.rolesData && state.rolesData[role]) || {};
+  // Contas existentes/seed sem a flag definida são tratadas como validadas (1);
+  // contas novas concluídas com "Agora não" têm foto_validada === 0
+  if (user.foto_validada === undefined || user.foto_validada === null) return true;
+  return Number(user.foto_validada) === 1;
+};
+
+window.verificarFotoValidadaOuBloquear = function(acaoDescricao) {
+  if (window.isFotoPerfilValidada()) return true;
+
+  const state = window.appState.getState();
+  const role = state.currentRole || 'cliente';
+  const isCliente = role === 'cliente';
+  const msgRestricao = isCliente
+    ? 'Para agendar ou solicitar atendimentos na GlamGo, é obrigatório possuir uma foto de perfil biométrica validada.'
+    : 'Para operar na plataforma (ficar online, aceitar chamados ou anunciar espaços), é obrigatório possuir uma foto de perfil biométrica validada.';
+
+  if (window.UI && window.UI.openModal) {
+    UI.openModal(`
+      <div style="text-align: center; padding: 8px 4px;">
+        <div style="width: 56px; height: 56px; border-radius: 50%; background: #FEF2F2; border: 2px solid #FECACA; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; font-size: 1.6rem;">
+          🔒
+        </div>
+        <span class="badge badge-coral" style="background: #FEE2E2; color: #B91C1C; font-size: 0.7rem; margin-bottom: 6px;">Conta com Restrição</span>
+        <h3 class="modal-title" style="margin: 4px 0 6px 0; font-size: 1.05rem;">Foto de Perfil Obrigatória</h3>
+        ${acaoDescricao ? `<p class="text-xs font-bold text-primary" style="margin: 0 0 6px 0;">Ação bloqueada: ${acaoDescricao}</p>` : ''}
+        <p class="text-xs text-secondary" style="line-height: 1.5; margin-bottom: 16px;">
+          ${msgRestricao}
+        </p>
+        <button type="button" class="btn btn-emerald" style="width: 100%; margin-bottom: 8px;" onclick="UI.openUploadAvatarModal()">
+          📷 Enviar ou Tirar Foto Agora
+        </button>
+        <button type="button" class="btn btn-ghost" style="width: 100%;" onclick="UI.closeModal()">
+          Fechar
+        </button>
+      </div>
+    `);
+  } else if (window.UI && window.UI.showToast) {
+    UI.showToast(msgRestricao, 'error');
+  }
+  return false;
+};
+
+window.renderFotoPendenteBanner = function() {
+  if (window.isFotoPerfilValidada()) return '';
+  const state = window.appState.getState();
+  const role = state.currentRole || 'cliente';
+  const isCliente = role === 'cliente';
+  return `
+    <div style="background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: var(--shadow-xs);">
+      <div style="flex: 1;">
+        <div style="font-size: 0.72rem; font-weight: 800; color: #B45309; text-transform: uppercase; letter-spacing: 0.4px;">
+          ⚠️ Conta com Restrição
+        </div>
+        <div style="font-size: 0.76rem; color: #78350F; margin-top: 2px; line-height: 1.35;">
+          ${isCliente
+            ? 'Envie uma foto de perfil validada para liberar o agendamento e solicitação de serviços.'
+            : 'Envie uma foto de perfil validada para ficar online, aceitar chamados e anunciar espaços.'}
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" style="white-space: nowrap; font-size: 0.72rem; padding: 7px 10px;" onclick="UI.openUploadAvatarModal()">
+        📷 Validar Foto
+      </button>
+    </div>
+  `;
+};
+

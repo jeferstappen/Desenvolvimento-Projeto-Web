@@ -10,8 +10,8 @@ window.renderNavbar = function() {
   const state = window.appState.getState();
   const currentRoute = window.location.hash.slice(1) || `/${state.currentRole}/home`;
 
-  // Hide nav on Login / Register
-  if (currentRoute === '/login' || currentRoute === '/register') {
+  // Hide nav on Login / Register / Onboarding
+  if (currentRoute === '/login' || currentRoute === '/register' || currentRoute === '/register/google' || currentRoute === '/cadastro/foto') {
     navEl.style.display = 'none';
     return;
   }

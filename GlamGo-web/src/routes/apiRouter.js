@@ -91,7 +91,7 @@ async function handleApiRequest(req, res) {
     req.body = await parseRequestBody(req);
   } catch (bodyErr) {
     if (bodyErr && bodyErr.statusCode === 413) {
-      res.status(413).json({ success: false, error: 'Arquivo excede o tamanho máximo permitido de 5 MB (RNF09).' });
+      res.status(413).json({ success: false, error: 'Arquivo excede o tamanho máximo permitido de 5 MB.' });
       return true;
     }
     req.body = {};
@@ -104,6 +104,10 @@ async function handleApiRequest(req, res) {
     // -------------------------------------------------------------
     if (pathname === '/api/health' && method === 'GET') {
       await AdminController.health(req, res);
+      return true;
+    }
+    if (pathname === '/api/system/time' && method === 'GET') {
+      await AdminController.getSystemTime(req, res);
       return true;
     }
 
@@ -124,6 +128,19 @@ async function handleApiRequest(req, res) {
     }
     if (pathname === '/api/auth/verificar-senha' && method === 'POST') {
       await AuthController.verifyPassword(req, res);
+      return true;
+    }
+    // RF30: Cadastro e autenticação via Google OAuth 2.0
+    if (pathname === '/api/auth/google/config' && method === 'GET') {
+      await AuthController.getGoogleConfig(req, res);
+      return true;
+    }
+    if (pathname === '/api/auth/google' && method === 'POST') {
+      await AuthController.googleAuth(req, res);
+      return true;
+    }
+    if (pathname === '/api/auth/google/complete' && method === 'POST') {
+      await AuthController.googleComplete(req, res);
       return true;
     }
 

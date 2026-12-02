@@ -9,8 +9,8 @@ window.renderHeader = function() {
   const state = window.appState.getState();
   const currentRoute = window.location.hash.slice(1) || '/cliente/home';
 
-  // Hide header on Login / Register
-  if (currentRoute === '/login' || currentRoute === '/register') {
+  // Hide header on Login / Register / Onboarding
+  if (currentRoute === '/login' || currentRoute === '/register' || currentRoute === '/register/google' || currentRoute === '/cadastro/foto') {
     headerEl.style.display = 'none';
     return;
   }
@@ -19,10 +19,13 @@ window.renderHeader = function() {
 
   let centerWidget = '';
   if (state.currentRole === 'freelancer') {
+    const curUser = state.currentUser || (state.rolesData && state.rolesData.freelancer) || {};
+    const fotoOk = window.isFotoPerfilValidada ? window.isFotoPerfilValidada() : true;
+    const isOnline = fotoOk && (curUser.is_online === undefined ? true : Boolean(curUser.is_online));
     centerWidget = `
-      <div class="online-status-pill" onclick="UI.showToast('Status alterado para Online', 'success')">
-        <span class="status-indicator-dot"></span>
-        <span>Online</span>
+      <div class="online-status-pill" onclick="window.toggleFreelancerOnlineStatus()" style="cursor: pointer; ${!isOnline ? 'background: #FEF2F2; color: #B91C1C; border-color: #FECACA;' : ''}">
+        <span class="status-indicator-dot" style="${!isOnline ? 'background: #EF4444;' : ''}"></span>
+        <span>${!fotoOk ? 'Offline (Foto)' : (isOnline ? 'Online' : 'Offline')}</span>
       </div>
     `;
   }
@@ -45,4 +48,30 @@ window.renderHeader = function() {
       </button>
     </div>
   `;
+};
+
+window.toggleFreelancerOnlineStatus = async function() {
+  const state = window.appState.getState();
+  const user = state.currentUser || (state.rolesData && state.rolesData.freelancer) || {};
+  const userId = user.id_usuario || 2;
+  const currentlyOnline = user.is_online === undefined ? true : Boolean(user.is_online);
+  const nextOnline = !currentlyOnline;
+
+  // RF29: Bloquear ficar online se a conta não possuir foto de perfil validada
+  if (nextOnline && window.verificarFotoValidadaOuBloquear && !window.verificarFotoValidadaOuBloquear('Ficar online no radar')) {
+    return;
+  }
+
+  try {
+    if (window.API && window.API.updateOnlineStatus) {
+      await window.API.updateOnlineStatus(userId, nextOnline);
+    }
+    if (state.currentUser) state.currentUser.is_online = nextOnline ? 1 : 0;
+    if (state.rolesData && state.rolesData.freelancer) state.rolesData.freelancer.is_online = nextOnline ? 1 : 0;
+    window.appState.saveState();
+    window.renderHeader();
+    UI.showToast(nextOnline ? 'Você está Online e visível no radar!' : 'Status alterado para Offline.', nextOnline ? 'success' : 'info');
+  } catch (err) {
+    UI.showToast(err.message || 'Não foi possível alterar status online.', 'error');
+  }
 };

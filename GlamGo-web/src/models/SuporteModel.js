@@ -77,7 +77,7 @@ const FAQ_ITEMS = [
     perfil: 'Cliente',
     categoria: 'Foto de Perfil / Validação',
     pergunta: 'Por que minha foto de perfil foi recusada na validação biométrica?',
-    resposta: 'Por segurança (RF24/RNF09), aceitamos apenas fotografias reais de 1 rosto humano (JPEG, PNG ou WEBP até 5 MB) com confiança facial mínima de 80%. Fotos em grupo, paisagens, desenhos, anime, webtoon, avatares 3D e fotos de animais são bloqueados automaticamente.'
+    resposta: 'Por segurança, aceitamos apenas fotografias reais de 1 rosto humano (JPEG, PNG ou WEBP até 5 MB) com confiança facial mínima de 80%. Fotos em grupo, paisagens, desenhos, anime, webtoon, avatares 3D e fotos de animais são bloqueados automaticamente.'
   },
   {
     id: 'faq-cli-9',
@@ -135,7 +135,7 @@ const FAQ_ITEMS = [
     perfil: 'Freelancer',
     categoria: 'Conta / Dados Cadastrais',
     pergunta: 'Como cadastrar, editar ou excluir meus serviços ofertados pelo botão (+)?',
-    resposta: 'Use o botão de ação rápida (FAB +) no canto inferior direito da sua tela inicial. Por segurança (RF17), toda edição ou exclusão de serviço exige a confirmação da sua senha cadastrada.'
+    resposta: 'Use o botão de ação rápida (FAB +) no canto inferior direito da sua tela inicial. Por segurança, toda edição ou exclusão de serviço exige a confirmação da sua senha cadastrada.'
   },
   {
     id: 'faq-free-7',
@@ -492,7 +492,7 @@ class SuporteModel {
 
     const adminUser = db.queryOne('SELECT id_usuario, nome_completo, tipo_perfil FROM usuario WHERE id_usuario = ?', [id_admin]);
     if (adminUser && adminUser.tipo_perfil !== 'Administrador') {
-      throw new Error('Apenas usuários com perfil Administrador podem responder e alterar status de chamados (RF27).');
+      throw new Error('Apenas usuários com perfil Administrador podem responder e alterar status de chamados.');
     }
     const adminNome = adminUser ? adminUser.nome_completo : 'Administrador GlamGo';
     const adminIdFinal = adminUser ? adminUser.id_usuario : null;

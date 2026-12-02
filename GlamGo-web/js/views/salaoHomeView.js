@@ -14,6 +14,7 @@ window.renderSalaoHomeView = function() {
 
   return `
     <div class="view-content-padded animate-fade-in">
+      ${window.renderFotoPendenteBanner ? window.renderFotoPendenteBanner() : ''}
       <!-- Card Perfil / Apresentação do Salão -->
       <div class="surface-card" style="margin-bottom: 16px; border: 1.5px solid var(--border-light); padding: 14px 16px;">
         <div style="display: flex; gap: 14px; align-items: center;">
@@ -81,7 +82,7 @@ window.renderSalaoHomeView = function() {
 
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; border-top: 1px dashed var(--border-subtle); padding-top: 8px;">
                 <span class="badge badge-teal" style="font-size: 0.7rem; font-weight: 600;">
-                  ⏱️ Cobrança por hora (RF02)
+                  ⏱️ Cobrança por hora
                 </span>
 
                 <div style="display: flex; gap: 6px;">
